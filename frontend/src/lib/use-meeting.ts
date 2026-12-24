@@ -1,0 +1,99 @@
+"use client";
+
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { loadAccessCode } from "./access-code";
+import { liveMeetingUrl } from "./api";
+import {
+  initialMeetingState,
+  meetingReducer,
+  type PendingMessage,
+  type ServerEvent,
+} from "./meeting-state";
+
+const CLOSE_ACCESS_DENIED = 4401;
+const CLOSE_NOT_FOUND = 4404;
+const MAX_RETRY_DELAY_MS = 10_000;
+
+export function useMeeting(meetingId: string) {
+  const [state, dispatch] = useReducer(meetingReducer, initialMeetingState);
+  const [attempt, setAttempt] = useState(0);
+  const socketRef = useRef<WebSocket | null>(null);
+  const pendingRef = useRef<PendingMessage[]>([]);
+
+  useEffect(() => {
+    pendingRef.current = state.pending;
+  }, [state.pending]);
+
+  useEffect(() => {
+    let isStopped = false;
+    let failures = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let current: WebSocket | undefined;
+
+    function connect() {
+      const socket = new WebSocket(liveMeetingUrl(meetingId));
+      current = socket;
+
+      socket.onopen = () => {
+        socket.send(
+          JSON.stringify({ type: "join", access_code: loadAccessCode() }),
+        );
+      };
+      socket.onmessage = (raw) => {
+        if (isStopped) return;
+        const event = JSON.parse(raw.data as string) as ServerEvent;
+        dispatch(event);
+        if (event.type === "welcome") {
+          failures = 0;
+          socketRef.current = socket;
+          // The server ignores repeats, so sending unconfirmed messages again is safe.
+          if (event.meeting.status === "active") {
+            pendingRef.current.forEach((item) => sendMessage(socket, item));
+          }
+        }
+      };
+      socket.onclose = ({ code }) => {
+        if (isStopped) return;
+        socketRef.current = null;
+        if (code === CLOSE_ACCESS_DENIED || code === CLOSE_NOT_FOUND) {
+          dispatch({
+            type: "connection",
+            connection:
+              code === CLOSE_NOT_FOUND ? "not_found" : "access_denied",
+          });
+          return;
+        }
+        dispatch({ type: "connection", connection: "reconnecting" });
+        const delay = Math.min(1_000 * 2 ** failures, MAX_RETRY_DELAY_MS);
+        failures += 1;
+        timer = setTimeout(connect, delay);
+      };
+    }
+
+    connect();
+    return () => {
+      isStopped = true;
+      clearTimeout(timer);
+      socketRef.current = null;
+      current?.close();
+    };
+  }, [meetingId, attempt]);
+
+  const say = useCallback((text: string) => {
+    const pending = { clientId: crypto.randomUUID(), text };
+    dispatch({ type: "say", pending });
+    if (socketRef.current) sendMessage(socketRef.current, pending);
+  }, []);
+
+  /** Tries again, for example after an access code was entered. */
+  const reconnect = useCallback(() => {
+    dispatch({ type: "connection", connection: "connecting" });
+    setAttempt((value) => value + 1);
+  }, []);
+
+  return { state, say, reconnect };
+}
+
+function sendMessage(socket: WebSocket, { clientId, text }: PendingMessage) {
+  socket.send(JSON.stringify({ type: "say", client_id: clientId, text }));
+}

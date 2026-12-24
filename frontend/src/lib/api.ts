@@ -9,6 +9,20 @@ export type Readiness = {
   access_code_required: boolean;
 };
 
+export type Meeting = {
+  id: string;
+  title: string;
+  status: "active" | "ended";
+  created_at: string;
+  ended_at: string | null;
+};
+
+export class ApiError extends Error {
+  constructor(readonly status: number) {
+    super(`Request failed: HTTP ${status}`);
+  }
+}
+
 /** Resolves for a degraded backend too. Rejects only when it cannot be reached. */
 export async function fetchReadiness(signal?: AbortSignal): Promise<Readiness> {
   const response = await fetch(`${API_URL}/health/ready`, {
@@ -23,4 +37,45 @@ export async function fetchReadiness(signal?: AbortSignal): Promise<Readiness> {
     throw new Error(`Unexpected response: HTTP ${response.status}`);
   }
   return (await response.json()) as Readiness;
+}
+
+async function request<T>(
+  path: string,
+  accessCode: string | null,
+  init: RequestInit = {},
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (accessCode) headers.set("X-Access-Code", accessCode);
+  const response = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers,
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(response.status);
+  return (await response.json()) as T;
+}
+
+export function createMeeting(title: string, accessCode: string | null) {
+  return request<Meeting>("/api/meetings", accessCode, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title }),
+  });
+}
+
+export function listMeetings(accessCode: string | null) {
+  return request<Meeting[]>("/api/meetings?limit=5", accessCode);
+}
+
+export function endMeeting(id: string, accessCode: string | null) {
+  return request<Meeting>(
+    `/api/meetings/${encodeURIComponent(id)}/end`,
+    accessCode,
+    { method: "POST" },
+  );
+}
+
+export function liveMeetingUrl(id: string) {
+  const base = API_URL.replace(/^http/, "ws");
+  return `${base}/api/meetings/${encodeURIComponent(id)}/live`;
 }
