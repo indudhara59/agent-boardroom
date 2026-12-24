@@ -7,6 +7,7 @@ import { loadAccessCode, saveAccessCode } from "@/lib/access-code";
 import { ApiError, createMeeting, listMeetings, type Meeting } from "@/lib/api";
 import { useReadiness } from "@/lib/use-readiness";
 import { ServiceStatus } from "./service-status";
+import { TeamMemory } from "./team-memory";
 
 export function Lobby({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -117,6 +118,8 @@ export function Lobby({ children }: { children: React.ReactNode }) {
           </ul>
         </section>
       )}
+
+      {isReady && <TeamMemory />}
 
       {children}
 

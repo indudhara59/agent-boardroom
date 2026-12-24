@@ -17,6 +17,13 @@ export type Meeting = {
   ended_at: string | null;
 };
 
+export type Memory = {
+  id: number;
+  /** Empty for notes that the whole team shares. */
+  agent_id: string | null;
+  content: string;
+};
+
 export class ApiError extends Error {
   constructor(readonly status: number) {
     super(`Request failed: HTTP ${status}`);
@@ -52,6 +59,7 @@ async function request<T>(
     cache: "no-store",
   });
   if (!response.ok) throw new ApiError(response.status);
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -73,6 +81,14 @@ export function endMeeting(id: string, accessCode: string | null) {
     accessCode,
     { method: "POST" },
   );
+}
+
+export function listMemories(accessCode: string | null) {
+  return request<Memory[]>("/api/memories", accessCode);
+}
+
+export function deleteMemory(id: number, accessCode: string | null) {
+  return request<void>(`/api/memories/${id}`, accessCode, { method: "DELETE" });
 }
 
 export function liveMeetingUrl(id: string) {

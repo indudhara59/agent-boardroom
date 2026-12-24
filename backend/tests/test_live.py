@@ -1,6 +1,7 @@
 import asyncio
 import json
 import threading
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -19,8 +20,7 @@ from app.llm.types import ChatRequest, ChatResult, RateLimitedError
 from app.main import create_app
 from app.meeting.events import MAX_MESSAGE_LENGTH
 from app.meeting.hub import MeetingHub
-from app.meeting.responder import MAX_HISTORY_CHARACTERS, Responder, to_chat_messages
-from app.models import Message
+from app.meeting.responder import Responder
 from app.team import TEAM
 
 MANAGER = "project_manager"
@@ -99,15 +99,15 @@ def test_question_and_answer(browser: TestClient) -> None:
         assert welcome["meeting"]["title"] == "Plan"
         assert (welcome["messages"], welcome["thinking"]) == ([], [])
 
-        client_id = say(socket, "  Hello team  ")
+        client_id = say(socket, "  Hello Maya  ")
         question, thinking, answer, idle = receive(socket, 4)
 
     assert question["message"]["sender"] == "lead"
-    assert question["message"]["content"] == "Hello team"
+    assert question["message"]["content"] == "Hello Maya"
     assert question["message"]["client_id"] == client_id
     assert thinking == {"type": "thinking", "agent_ids": [MANAGER]}
     assert answer["message"]["sender"] == MANAGER
-    assert "Hello team" in answer["message"]["content"]
+    assert "mock answer" in answer["message"]["content"]
     assert idle["agent_ids"] == []
 
     with live(browser, meeting_id) as socket:
@@ -119,9 +119,9 @@ def test_repeated_message_is_stored_and_answered_once(browser: TestClient) -> No
     meeting_id = create_meeting(browser)
     with live(browser, meeting_id) as socket:
         join(socket)
-        client_id = say(socket, "Hello")
+        client_id = say(socket, "Hello Maya")
         first = receive(socket, 4)[0]
-        say(socket, "Hello", client_id)
+        say(socket, "Hello Maya", client_id)
         assert socket.receive_json() == first
     with live(browser, meeting_id) as socket:
         assert len(join(socket)["messages"]) == 2
@@ -132,7 +132,7 @@ def test_everyone_in_the_meeting_sees_messages(browser: TestClient) -> None:
     with live(browser, meeting_id) as first, live(browser, meeting_id) as second:
         join(first)
         join(second)
-        say(first, "Hello")
+        say(first, "Hello Maya")
         assert receive(first, 4) == receive(second, 4)
 
 
@@ -141,27 +141,22 @@ def test_messages_during_an_answer_share_the_next_answer(browser: TestClient) ->
     use_model(browser, model)
     with live(browser, create_meeting(browser)) as socket:
         join(socket)
-        say(socket, "one")
+        say(socket, "Maya, one")
         receive(socket, 2)
+        while not model.requests:
+            time.sleep(0.01)
         say(socket, "two")
-        say(socket, "three")
-        assert [e["message"]["content"] for e in receive(socket, 2)] == ["two", "three"]
+        say(socket, "Maya, three")
+        assert [e["message"]["content"] for e in receive(socket, 2)] == ["two", "Maya, three"]
         model.gate.release(2)
-        events = receive(socket, 5)
-        assert [e["type"] for e in events] == [
-            "message",
-            "thinking",
-            "thinking",
-            "message",
-            "thinking",
-        ]
+        events = receive(socket, 3)
+        assert [e["type"] for e in events] == ["message", "message", "thinking"]
     assert len(model.requests) == 2
-    assert [m.content for m in model.requests[1].messages[1:]] == [
-        "one",
-        "two",
-        "three",
-        "answer 1",
-    ]
+    first_turn, own_answer, _ = model.requests[1].messages[1:]
+    assert first_turn.content == (
+        "Team lead: Maya, one\n\nTeam lead: two\n\nTeam lead: Maya, three"
+    )
+    assert (own_answer.role, own_answer.content) == ("assistant", "answer 1")
 
 
 def test_answer_is_kept_when_the_browser_disconnects(browser: TestClient) -> None:
@@ -170,7 +165,7 @@ def test_answer_is_kept_when_the_browser_disconnects(browser: TestClient) -> Non
     meeting_id = create_meeting(browser)
     with live(browser, meeting_id) as socket:
         join(socket)
-        say(socket, "Hello")
+        say(socket, "Hello Maya")
         receive(socket, 2)
     with live(browser, meeting_id) as socket:
         assert join(socket)["thinking"] == [MANAGER]
@@ -184,7 +179,7 @@ def test_ending_stops_the_answer_and_closes_the_conversation(browser: TestClient
     meeting_id = create_meeting(browser)
     with live(browser, meeting_id) as socket:
         join(socket)
-        say(socket, "Hello")
+        say(socket, "Hello Maya")
         receive(socket, 2)
         assert browser.post(f"/api/meetings/{meeting_id}/end").status_code == 200
         assert {e["type"] for e in receive(socket, 2)} == {"ended", "thinking"}
@@ -193,7 +188,7 @@ def test_ending_stops_the_answer_and_closes_the_conversation(browser: TestClient
     with live(browser, meeting_id) as socket:
         welcome = join(socket)
     assert welcome["meeting"]["status"] == "ended"
-    assert [m["content"] for m in welcome["messages"]] == ["Hello"]
+    assert [m["content"] for m in welcome["messages"]] == ["Hello Maya"]
 
 
 def test_unavailable_model_is_reported(browser: TestClient) -> None:
@@ -266,14 +261,3 @@ def test_access_code_is_checked(settings: Settings, session_factory: SessionFact
                 assert_closed(socket, 4401)
         with live(browser, meeting_id) as socket:
             join(socket, access_code="correct-code-123")
-
-
-def test_long_conversations_are_shortened_from_the_start() -> None:
-    def message(content: str) -> Message:
-        return Message(sender="lead", content=content)
-
-    half = "x" * (MAX_HISTORY_CHARACTERS // 2)
-    chat = to_chat_messages([message("old"), message(half), message(half)])
-    assert [m.content for m in chat] == [half, half]
-    huge = "y" * (MAX_HISTORY_CHARACTERS + 1)
-    assert [m.content for m in to_chat_messages([message("old"), message(huge)])] == [huge]

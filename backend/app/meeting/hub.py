@@ -12,7 +12,7 @@ from typing import Protocol
 import structlog
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.llm.types import AllModelsFailedError
+from app.llm.types import AllModelsFailedError, LlmError
 from app.meeting.events import (
     MeetingEnded,
     MessageAdded,
@@ -24,8 +24,9 @@ from app.meeting.events import (
 )
 from app.meeting.responder import Responder
 from app.meeting.store import MeetingStore
+from app.meeting.turns import Round
 from app.models import Message
-from app.team import LEAD_ID
+from app.team import LEAD_ID, PROJECT_MANAGER
 
 log = structlog.get_logger()
 
@@ -45,6 +46,7 @@ class MeetingRoom:
         self._listeners: set[Listener] = set()
         self._reply_task: asyncio.Task[None] | None = None
         self._reply_needed = False
+        self._answered_up_to: int | None = None
         self.thinking: list[str] = []
 
     @property
@@ -99,30 +101,53 @@ class MeetingRoom:
             self._reply_task = asyncio.create_task(self._reply_while_needed())
 
     async def _reply_while_needed(self) -> None:
-        while self._reply_needed:
-            self._reply_needed = False
-            await self._reply()
+        try:
+            while self._reply_needed:
+                self._reply_needed = False
+                await self._reply()
+        finally:
+            self._set_thinking([])
 
     async def _reply(self) -> None:
-        agent_id = self._responder.agent.id
-        self._set_thinking([agent_id])
+        # The project manager runs the meeting, so she is the one deciding who speaks.
+        self._set_thinking([PROJECT_MANAGER.id])
         try:
-            history = await self._store.recent_messages(self._meeting_id)
-            text = await self._responder.reply(self._meeting_id, history)
-            added = await self._store.add_message(self._meeting_id, agent_id, text)
-        except AllModelsFailedError as error:
-            wait = None if error.retry_after is None else math.ceil(error.retry_after)
+            await self._hold_round()
+        except LlmError as error:
+            retry_after = error.retry_after if isinstance(error, AllModelsFailedError) else None
+            wait = None if retry_after is None else math.ceil(retry_after)
             self._broadcast(Problem(code="model_unavailable", retry_after_seconds=wait))
         except DATABASE_ERRORS as error:
             log.error("reply_not_saved", error=type(error).__name__)
             self._broadcast(Problem(code="not_saved"))
-        else:
-            if added is not None:
-                self._broadcast(_message_added(added[0]))
-        finally:
-            self._set_thinking([])
+
+    async def _hold_round(self) -> None:
+        meeting = await self._store.get_meeting(self._meeting_id)
+        if meeting is None:
+            return
+        history = await self._store.recent_messages(self._meeting_id)
+        newest_id = history[-1].id
+        current_round = Round(
+            await self._responder.choose_speakers(self._meeting_id, history, self._answered_up_to)
+        )
+
+        # The lead has priority: a new message ends the round after the current speaker.
+        while not self._reply_needed and (agent := current_round.next_speaker()):
+            self._set_thinking([agent.id])
+            history = await self._store.recent_messages(self._meeting_id)
+            memories = await self._store.memories_for(agent.id)
+            text = await self._responder.speak(agent, meeting, history, memories)
+            added = await self._store.add_message(self._meeting_id, agent.id, text)
+            if added is None:
+                return
+            self._broadcast(_message_added(added[0]))
+            # Only now, because a quick second message can end a round before anyone spoke.
+            self._answered_up_to = newest_id
+            current_round.react_to(agent, text)
 
     def _set_thinking(self, agent_ids: list[str]) -> None:
+        if agent_ids == self.thinking:
+            return
         self.thinking = agent_ids
         self._broadcast(ThinkingChanged(agent_ids=agent_ids))
 

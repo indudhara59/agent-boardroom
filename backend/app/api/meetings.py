@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import select
 
-from app.api.deps import HubDep, SessionDep, require_access_code
+from app.api.deps import HubDep, MemoryKeeperDep, SessionDep, require_access_code
 from app.models import Meeting, MeetingStatus
 
 router = APIRouter(
@@ -31,11 +31,15 @@ class MeetingRead(BaseModel):
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=MeetingRead)
-async def create_meeting(body: MeetingCreate, session: SessionDep) -> Meeting:
+async def create_meeting(
+    body: MeetingCreate, session: SessionDep, memory_keeper: MemoryKeeperDep
+) -> Meeting:
     meeting = Meeting(title=body.title)
     session.add(meeting)
     await session.commit()
     await session.refresh(meeting)
+    # Normally a no-op. Picks up meetings whose notes failed, for example at a rate limit.
+    memory_keeper.catch_up()
     return meeting
 
 
@@ -58,7 +62,9 @@ async def get_meeting(meeting_id: uuid.UUID, session: SessionDep) -> Meeting:
 
 
 @router.post("/{meeting_id}/end", response_model=MeetingRead)
-async def end_meeting(meeting_id: uuid.UUID, session: SessionDep, hub: HubDep) -> Meeting:
+async def end_meeting(
+    meeting_id: uuid.UUID, session: SessionDep, hub: HubDep, memory_keeper: MemoryKeeperDep
+) -> Meeting:
     """Ending a meeting twice is allowed and keeps the first end time."""
     meeting = await get_meeting(meeting_id, session)
     if meeting.status != MeetingStatus.ENDED:
@@ -66,4 +72,5 @@ async def end_meeting(meeting_id: uuid.UUID, session: SessionDep, hub: HubDep) -
         meeting.ended_at = datetime.now(UTC)
         await session.commit()
         hub.end(meeting_id)
+        memory_keeper.catch_up()
     return meeting
