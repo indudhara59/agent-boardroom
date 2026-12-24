@@ -4,8 +4,8 @@ A voice meeting room where you are the team lead and six AI agents work for you.
 Give them a topic and they discuss how to do it, its drawbacks, its effects and its
 future use. Give them a task and they split it up, research it and report back.
 
-**Status:** in development. Stages 1 to 3 of 8 are complete: you can open a meeting
-room and talk to all six agents by text. See the [project plan](docs/PLAN.md) for what
+**Status:** in development. Stages 1 to 4 of 8 are complete: you can open a meeting
+room, talk to all six agents by text and let them discuss a topic. See the [project plan](docs/PLAN.md) for what
 comes next.
 
 ## The team
@@ -85,6 +85,19 @@ one only once. Rooms are held in memory, so run the backend as a single process.
   once per round, and a normal round has at most four turns.
 - You always have priority: if you write while the agents talk, the round stops after
   the current speaker and the team reacts to you.
+
+## How a discussion works
+
+Write "discuss ..." or press **Discuss**. The team goes through four questions: how to do
+it, drawbacks, effects and future use. Two agents speak on each, and the second one
+challenges the first. Maya closes with a summary and a recommendation, and you decide.
+
+- You can comment at any time. The team answers you and then goes on.
+- Write "stop" or press **Stop** to end it early.
+- If the model reaches its limit, the discussion pauses and continues where it was when
+  you press **Continue**. This also works after a server restart.
+
+A discussion takes nine model calls, plus the ones for your comments.
 
 ## What the team remembers
 

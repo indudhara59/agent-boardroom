@@ -3,11 +3,15 @@
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import Any, Literal
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 
 from app.db import SessionFactory
-from app.models import Meeting, MeetingStatus, Memory, Message
+from app.models import Discussion, DiscussionStatus, Meeting, MeetingStatus, Memory, Message
+from app.team import LEAD_ID
+
+UNFINISHED = (DiscussionStatus.RUNNING, DiscussionStatus.PAUSED)
 
 HISTORY_LIMIT = 500
 MEMORY_LIMIT = 25
@@ -40,6 +44,7 @@ class MeetingStore:
         sender: str,
         content: str,
         client_id: uuid.UUID | None = None,
+        phase: str | None = None,
     ) -> tuple[Message, bool] | None:
         """Returns the message and whether it is new, or None if the meeting has ended."""
         async with self._session_factory.begin() as session:
@@ -59,7 +64,11 @@ class MeetingStore:
                 if existing is not None:
                     return existing, False
             message = Message(
-                meeting_id=meeting_id, sender=sender, content=content, client_id=client_id
+                meeting_id=meeting_id,
+                sender=sender,
+                content=content,
+                client_id=client_id,
+                phase=phase,
             )
             session.add(message)
             await session.flush()
@@ -99,3 +108,75 @@ class MeetingStore:
                 Memory(meeting_id=meeting_id, agent_id=agent_id, content=content)
                 for agent_id, content in notes
             )
+
+    async def discussions(self, meeting_id: uuid.UUID) -> list[Discussion]:
+        async with self._session_factory() as session:
+            return list(
+                await session.scalars(
+                    select(Discussion)
+                    .where(Discussion.meeting_id == meeting_id)
+                    .order_by(Discussion.id)
+                )
+            )
+
+    async def start_discussion(
+        self, meeting_id: uuid.UUID, topic: str, first_message_id: int
+    ) -> Discussion | None:
+        """Returns None if the meeting has ended."""
+        async with self._session_factory.begin() as session:
+            meeting = await session.get(Meeting, meeting_id, with_for_update=True)
+            if meeting is None or meeting.status == MeetingStatus.ENDED:
+                return None
+            discussion = Discussion(
+                meeting_id=meeting_id, topic=topic, first_message_id=first_message_id
+            )
+            session.add(discussion)
+            await session.flush()
+            await session.refresh(discussion)
+            return discussion
+
+    async def update_discussion(self, discussion_id: int, **values: Any) -> Discussion | None:
+        """Change an unfinished discussion. Returns None if it is already over."""
+        async with self._session_factory.begin() as session:
+            updated: Discussion | None = await session.scalar(
+                update(Discussion)
+                .where(Discussion.id == discussion_id, Discussion.status.in_(UNFINISHED))
+                .values(**values)
+                .returning(Discussion)
+            )
+            return updated
+
+    async def decide(
+        self,
+        meeting_id: uuid.UUID,
+        discussion_id: int,
+        decision: Literal["approved", "rejected"],
+        note: str,
+    ) -> tuple[Discussion, Message] | None:
+        """Record the lead's decision, also as a message, so the team knows about it.
+
+        Returns None if there is nothing to decide, for example after a double click.
+        """
+        async with self._session_factory.begin() as session:
+            meeting = await session.get(Meeting, meeting_id, with_for_update=True)
+            if meeting is None or meeting.status == MeetingStatus.ENDED:
+                return None
+            discussion = await session.get(Discussion, discussion_id)
+            if (
+                discussion is None
+                or discussion.meeting_id != meeting_id
+                or discussion.status != DiscussionStatus.FINISHED
+                or discussion.decision is not None
+            ):
+                return None
+            discussion.decision = decision
+            discussion.decision_note = note or None
+            verb = "go ahead with" if decision == "approved" else "not go ahead with"
+            text = f"My decision: we {verb} \u201c{discussion.topic}\u201d."
+            message = Message(
+                meeting_id=meeting_id, sender=LEAD_ID, content=f"{text} {note}".strip()
+            )
+            session.add(message)
+            await session.flush()
+            await session.refresh(message)
+            return discussion, message

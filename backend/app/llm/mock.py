@@ -5,6 +5,15 @@ from app.llm.types import ChatRequest, ChatResult, TokenUsage
 ANSWERS = {
     "choose_speakers": "researcher, developer",
     "remember": "none",
+    "summarise": """{
+        "how": ["[mock] How the team would do it"],
+        "drawbacks": ["[mock] A drawback"],
+        "effects": ["[mock] An effect"],
+        "future": ["[mock] A future use"],
+        "verdict": "yes_with_conditions",
+        "recommendation": "[mock answer] Add an API key to get a real recommendation.",
+        "next_step": "[mock] The first step"
+    }""",
 }
 
 

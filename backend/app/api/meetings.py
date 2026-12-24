@@ -6,10 +6,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.api.deps import HubDep, MemoryKeeperDep, SessionDep, require_access_code
-from app.models import Meeting, MeetingStatus
+from app.meeting.store import UNFINISHED
+from app.models import Discussion, DiscussionStatus, Meeting, MeetingStatus
 
 router = APIRouter(
     prefix="/api/meetings", tags=["meetings"], dependencies=[Depends(require_access_code)]
@@ -70,6 +71,11 @@ async def end_meeting(
     if meeting.status != MeetingStatus.ENDED:
         meeting.status = MeetingStatus.ENDED
         meeting.ended_at = datetime.now(UTC)
+        await session.execute(
+            update(Discussion)
+            .where(Discussion.meeting_id == meeting_id, Discussion.status.in_(UNFINISHED))
+            .values(status=DiscussionStatus.STOPPED)
+        )
         await session.commit()
         hub.end(meeting_id)
         memory_keeper.catch_up()
