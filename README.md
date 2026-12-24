@@ -4,19 +4,20 @@ A voice meeting room where you are the team lead and six AI agents work for you.
 Give them a topic and they discuss how to do it, its drawbacks, its effects and its
 future use. Give them a task and they split it up, research it and report back.
 
-**Status:** in development. Stage 1 of 8 (foundation) is complete; see the
-[project plan](docs/PLAN.md) for what comes next.
+**Status:** in development. Stages 1 and 2 of 8 are complete: you can open a meeting
+room and chat, and the project manager answers. See the [project plan](docs/PLAN.md)
+for what comes next.
 
 ## The team
 
-| Agent | Job |
-|---|---|
-| Project manager | Runs the discussion and splits up the work |
-| Researcher | Finds facts, options and sources |
-| Architect | Decides how it should be built |
-| Developer | Judges feasibility, effort and technical risk |
-| QA and security | Challenges ideas and finds weak points |
-| Product analyst | Looks at impact and future use |
+| Agent | Role | Job |
+|---|---|---|
+| Maya | Project manager | Runs the discussion and splits up the work |
+| Jonas | Researcher | Finds facts, options and sources |
+| Amara | Architect | Decides how it should be built |
+| Leo | Developer | Judges feasibility, effort and technical risk |
+| Ines | QA and security | Challenges ideas and finds weak points |
+| Kenji | Product analyst | Looks at impact and future use |
 
 ## Technology
 
@@ -67,6 +68,13 @@ The backend tests need a database whose name ends in `_test`. Create it once wit
 cd backend && uv run ruff check . && uv run mypy && uv run pytest
 cd frontend && npm run lint && npm run typecheck && npm test
 ```
+
+## How a meeting works
+
+The browser keeps one WebSocket open per meeting. Messages are stored before they are
+shown, so a lost connection or a server restart does not lose the conversation. After
+a reconnect, the browser sends unconfirmed messages again and the server stores each
+one only once. Rooms are held in memory, so run the backend as a single process.
 
 ## How model calls work
 
