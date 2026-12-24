@@ -11,6 +11,7 @@ from app.config import Settings
 from app.db import SessionFactory
 from app.llm.router import LlmRouter
 from app.meeting.hub import MeetingHub
+from app.meeting.memory import MemoryKeeper
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -25,6 +26,10 @@ def get_hub(request: Request) -> MeetingHub:
     return cast(MeetingHub, request.app.state.hub)
 
 
+def get_memory_keeper(request: Request) -> MemoryKeeper:
+    return cast(MemoryKeeper, request.app.state.memory_keeper)
+
+
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     session_factory = cast(SessionFactory, request.app.state.session_factory)
     async with session_factory() as session:
@@ -34,6 +39,7 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 LlmRouterDep = Annotated[LlmRouter, Depends(get_llm_router)]
 HubDep = Annotated[MeetingHub, Depends(get_hub)]
+MemoryKeeperDep = Annotated[MemoryKeeper, Depends(get_memory_keeper)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 

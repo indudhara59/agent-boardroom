@@ -1,51 +1,64 @@
-"""Produces the team's answer. For now the project manager answers for everyone."""
+"""Asks the models who should speak and what they say."""
 
 import uuid
 from collections.abc import Sequence
 
+import structlog
+
 from app.llm.router import LlmRouter
-from app.llm.types import ChatMessage, ChatRequest, Role
-from app.models import Message
-from app.team import LEAD_ID, PROJECT_MANAGER, Agent
+from app.llm.types import ChatRequest, InvalidResponseError
+from app.meeting.prompts import clean_speech, director_messages, speaker_messages
+from app.meeting.turns import addressed_agents, parse_speakers, unanswered_text
+from app.models import Meeting, Memory, Message
+from app.team import PROJECT_MANAGER, Agent
 
-# Keeps prompts inside the per-minute token limits of the free tiers.
-MAX_HISTORY_CHARACTERS = 12_000
-
-SYSTEM_PROMPT = """\
-You are {name}, the {role} of a small team, in a live meeting with your team lead.
-Answer the team lead directly and concretely in at most 80 words.
-Use plain spoken sentences without markdown, lists or headings.
-Speak only for yourself and never invent statements from colleagues.
-If something important is unclear, ask one short question.
-Say so honestly when you do not know something."""
+log = structlog.get_logger()
 
 
 class Responder:
-    agent: Agent = PROJECT_MANAGER
-
     def __init__(self, llm_router: LlmRouter) -> None:
         self._llm_router = llm_router
 
-    async def reply(self, meeting_id: uuid.UUID, history: Sequence[Message]) -> str:
-        prompt = SYSTEM_PROMPT.format(name=self.agent.name, role=self.agent.role.lower())
+    async def choose_speakers(
+        self,
+        meeting_id: uuid.UUID,
+        history: Sequence[Message],
+        answered_up_to: int | None = None,
+    ) -> list[Agent]:
+        """Whoever the lead calls by name, which saves a model call, or the best fit."""
+        addressed = addressed_agents(unanswered_text(history, answered_up_to))
+        if addressed:
+            return addressed
         result = await self._llm_router.complete(
             ChatRequest(
-                messages=[ChatMessage("system", prompt), *to_chat_messages(history)],
-                purpose="chat",
+                messages=director_messages(history),
+                purpose="choose_speakers",
                 meeting_id=meeting_id,
+                temperature=0.0,
+                max_tokens=512,
             )
         )
-        return result.text
+        speakers = parse_speakers(result.text)
+        if not speakers:
+            log.warning("no_speaker_chosen", model=result.model)
+        return speakers or [PROJECT_MANAGER]
 
-
-def to_chat_messages(history: Sequence[Message]) -> list[ChatMessage]:
-    """The most recent part of the conversation that fits, always with the last message."""
-    selected: list[ChatMessage] = []
-    characters = 0
-    for message in reversed(history):
-        characters += len(message.content)
-        if selected and characters > MAX_HISTORY_CHARACTERS:
-            break
-        role: Role = "user" if message.sender == LEAD_ID else "assistant"
-        selected.append(ChatMessage(role, message.content))
-    return selected[::-1]
+    async def speak(
+        self,
+        agent: Agent,
+        meeting: Meeting,
+        history: Sequence[Message],
+        memories: Sequence[Memory],
+    ) -> str:
+        result = await self._llm_router.complete(
+            ChatRequest(
+                messages=speaker_messages(agent, meeting.title, history, memories),
+                purpose="speak",
+                meeting_id=meeting.id,
+                temperature=0.8,
+            )
+        )
+        text = clean_speech(agent, result.text)
+        if not text:
+            raise InvalidResponseError(f"{agent.name} said nothing usable")
+        return text

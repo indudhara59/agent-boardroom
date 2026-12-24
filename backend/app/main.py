@@ -8,13 +8,14 @@ import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health, live, meetings, usage
+from app.api import health, live, meetings, memories, usage
 from app.config import Settings, get_settings
 from app.db import create_engine, create_session_factory
 from app.llm.factory import build_models
 from app.llm.router import LlmRouter
 from app.logging import configure_logging
 from app.meeting.hub import MeetingHub
+from app.meeting.memory import MemoryKeeper
 from app.meeting.responder import Responder
 from app.meeting.store import MeetingStore
 from app.usage import UsageRecorder
@@ -35,14 +36,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 models = build_models(settings, http_client)
                 app.state.session_factory = session_factory
                 llm_router = LlmRouter(models, on_attempt=UsageRecorder(session_factory))
-                hub = MeetingHub(MeetingStore(session_factory), Responder(llm_router))
+                store = MeetingStore(session_factory)
+                hub = MeetingHub(store, Responder(llm_router))
+                memory_keeper = MemoryKeeper(store, llm_router)
                 app.state.llm_router = llm_router
                 app.state.hub = hub
+                app.state.memory_keeper = memory_keeper
                 log.info("started", models=[f"{m.provider}:{m.model}" for m in models])
                 try:
                     yield
                 finally:
                     await hub.shutdown()
+                    await memory_keeper.shutdown()
         finally:
             await engine.dispose()
 
@@ -51,11 +56,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Content-Type", "X-Access-Code"],
     )
     app.include_router(health.router)
     app.include_router(meetings.router)
     app.include_router(live.router)
+    app.include_router(memories.router)
     app.include_router(usage.router)
     return app

@@ -47,6 +47,8 @@ class Meeting(Base):
         DateTime(timezone=True), server_default=func.now(), index=True
     )
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When the notes for later meetings were written. Empty while that is still to do.
+    remembered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Message(Base):
@@ -63,6 +65,21 @@ class Message(Base):
     # Chosen by the browser, so a message that is sent again after a
     # connection loss is stored only once.
     client_id: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Memory(Base):
+    """A note from an earlier meeting."""
+
+    __tablename__ = "memories"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    meeting_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    # Empty for notes that the whole team shares.
+    agent_id: Mapped[str | None] = mapped_column(String(50))
+    content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

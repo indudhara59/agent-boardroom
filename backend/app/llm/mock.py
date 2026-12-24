@@ -2,16 +2,18 @@
 
 from app.llm.types import ChatRequest, ChatResult, TokenUsage
 
+ANSWERS = {
+    "choose_speakers": "researcher, developer",
+    "remember": "none",
+}
+
 
 class MockModel:
     provider = "mock"
     model = "mock"
 
     async def complete(self, request: ChatRequest) -> ChatResult:
-        last_message = next(
-            (m.content for m in reversed(request.messages) if m.role == "user"), "nothing yet"
-        )
-        text = f"[mock answer] You said: {last_message[:200]}"
+        text = ANSWERS.get(request.purpose, "[mock answer] Add an API key to hear what I think.")
         return ChatResult(
             text=text,
             provider=self.provider,
