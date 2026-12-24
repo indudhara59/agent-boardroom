@@ -8,16 +8,29 @@ import { unfinishedDiscussion } from "@/lib/discussion";
 import type { Connection } from "@/lib/meeting-state";
 import { TEAM } from "@/lib/team";
 import { useMeeting } from "@/lib/use-meeting";
+import { useVoice } from "@/lib/use-voice";
 import { Avatar } from "./avatar";
 import { Chat, type ComposerHandle } from "./chat";
 import { DiscussionBar } from "./discussion-bar";
+import { VoiceBar } from "./voice-bar";
 
 export function MeetingRoom({ meetingId }: { meetingId: string }) {
-  const { state, say, stopDiscussion, continueDiscussion, decide, reconnect } =
-    useMeeting(meetingId);
+  const connectionToMeeting = useMeeting(meetingId);
+  const { state, continueDiscussion, decide, reconnect } = connectionToMeeting;
+  const { voice, session } = useVoice(connectionToMeeting);
   const { connection, meeting, thinking } = state;
   const discussion = unfinishedDiscussion(state.discussions);
   const composerRef = useRef<ComposerHandle>(null);
+
+  // Whatever the lead does by hand also ends what is being read aloud.
+  function say(text: string, discuss: boolean) {
+    connectionToMeeting.say(text, discuss);
+    session.moveOn();
+  }
+  function stopDiscussion(id: number) {
+    connectionToMeeting.stopDiscussion(id);
+    session.moveOn();
+  }
 
   if (connection === "not_found") {
     return (
@@ -47,23 +60,35 @@ export function MeetingRoom({ meetingId }: { meetingId: string }) {
         />
       )}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <ul className="grid shrink-0 grid-cols-7 gap-1.5 p-3 lg:min-h-0 lg:flex-1 lg:auto-rows-fr lg:grid-cols-3 lg:gap-3 lg:p-4">
-          {TEAM.map((member) => (
+        <div className="flex shrink-0 flex-col lg:min-h-0 lg:flex-1">
+          <ul className="grid grid-cols-7 gap-1.5 p-3 lg:min-h-0 lg:flex-1 lg:auto-rows-fr lg:grid-cols-3 lg:gap-3 lg:p-4">
+            {TEAM.map((member) => (
+              <Tile
+                key={member.id}
+                name={member.name}
+                role={member.role}
+                color={member.color}
+                isThinking={thinking.includes(member.id)}
+                isSpeaking={voice.speakingAgentId === member.id}
+                onSelect={
+                  meeting?.status === "active"
+                    ? () => composerRef.current?.address(member.name)
+                    : undefined
+                }
+              />
+            ))}
             <Tile
-              key={member.id}
-              name={member.name}
-              role={member.role}
-              color={member.color}
-              isThinking={thinking.includes(member.id)}
-              onSelect={
-                meeting?.status === "active"
-                  ? () => composerRef.current?.address(member.name)
-                  : undefined
-              }
+              name="You"
+              role="Team lead"
+              color="#f3efe4"
+              isWide
+              isSpeaking={voice.leadWords !== ""}
             />
-          ))}
-          <Tile name="You" role="Team lead" color="#f3efe4" isWide />
-        </ul>
+          </ul>
+          {meeting?.status === "active" && (
+            <VoiceBar voice={voice} session={session} />
+          )}
+        </div>
         <Chat
           state={state}
           onSay={say}
@@ -111,14 +136,14 @@ function TopBar({
   return (
     <header className="flex items-center gap-4 border-b border-line px-4 py-3">
       <div className="min-w-0 flex-1">
-        <h1 className="truncate font-semibold">{meeting?.title ?? "Meeting"}</h1>
+        <h1 className="truncate font-semibold">
+          {meeting?.title ?? "Meeting"}
+        </h1>
         <p role="status" className="text-sm text-muted">
           {status ??
-            (meeting?.status === "ended" ? (
-              "This meeting has ended"
-            ) : (
-              meeting && <Duration since={meeting.created_at} />
-            ))}
+            (meeting?.status === "ended"
+              ? "This meeting has ended"
+              : meeting && <Duration since={meeting.created_at} />)}
         </p>
       </div>
       {meeting?.status === "active" ? (
@@ -163,6 +188,7 @@ function Tile({
   role,
   color,
   isThinking = false,
+  isSpeaking = false,
   isWide = false,
   onSelect,
 }: {
@@ -170,6 +196,7 @@ function Tile({
   role: string;
   color: string;
   isThinking?: boolean;
+  isSpeaking?: boolean;
   isWide?: boolean;
   onSelect?: () => void;
 }) {
@@ -177,7 +204,7 @@ function Tile({
     <li
       className={`relative flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg bg-panel px-1 py-2 text-center lg:gap-3 lg:p-4 ${
         isWide ? "lg:col-span-3" : ""
-      } ${isThinking ? "outline-2 outline-signal" : ""}`}
+      } ${isSpeaking ? "outline-2 outline-good" : isThinking ? "outline-2 outline-signal" : ""}`}
     >
       <Avatar
         name={name}
@@ -189,7 +216,7 @@ function Tile({
       <div className="w-full min-w-0">
         <p className="truncate text-xs font-medium lg:text-base">{name}</p>
         <p className="hidden truncate text-sm text-muted lg:block">
-          {isThinking ? "Thinking…" : role}
+          {isSpeaking ? "Speaking…" : isThinking ? "Thinking…" : role}
         </p>
       </div>
       {onSelect && (

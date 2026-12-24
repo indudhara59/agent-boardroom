@@ -69,7 +69,7 @@ export function Chat({
         {meeting && isEmpty && (
           <p className="m-auto max-w-xs text-center text-muted">
             {meeting.status === "active"
-              ? "The room is ready. Write something to open the meeting."
+              ? "The room is ready. Write or say something to open it."
               : "Nothing was said in this meeting."}
           </p>
         )}
@@ -216,7 +216,11 @@ function Composer({
 
   function sendOnEnter(event: KeyboardEvent) {
     // Enter also confirms a word in Japanese or Chinese input methods.
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
+    if (
+      event.key !== "Enter" ||
+      event.shiftKey ||
+      event.nativeEvent.isComposing
+    )
       return;
     event.preventDefault();
     send();

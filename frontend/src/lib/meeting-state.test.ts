@@ -89,7 +89,7 @@ test("a changed discussion replaces the old state and ends with the meeting", ()
     next_turn: 0,
     total_turns: 8,
     first_message_id: 1,
-  outcome_message_id: null,
+    outcome_message_id: null,
     outcome: null,
     decision: null,
     decision_note: null,

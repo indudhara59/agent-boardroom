@@ -31,7 +31,10 @@ export function OutcomeCard({
       className="flex flex-col gap-4 rounded-lg border border-line bg-panel p-4"
     >
       <div>
-        <h3 id={headingId} className="font-semibold wrap-anywhere first-letter:uppercase">
+        <h3
+          id={headingId}
+          className="font-semibold wrap-anywhere first-letter:uppercase"
+        >
           {discussion.topic}
         </h3>
         <p className={`mt-1 ${verdict.color}`}>{verdict.label}</p>

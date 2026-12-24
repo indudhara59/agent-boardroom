@@ -32,11 +32,7 @@ export type ServerEvent =
     };
 
 export type Connection =
-  | "connecting"
-  | "live"
-  | "reconnecting"
-  | "access_denied"
-  | "not_found";
+  "connecting" | "live" | "reconnecting" | "access_denied" | "not_found";
 
 /** Sent by this browser, but not yet confirmed by the server. */
 export type PendingMessage = {
