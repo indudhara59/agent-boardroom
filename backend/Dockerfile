@@ -20,4 +20,4 @@ USER boardroom
 
 EXPOSE 8000
 # Hosting platforms set PORT. Migrations run first and are a no-op when up to date.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port ${PORT:-8000} --ws-max-size 65536"]

@@ -8,12 +8,15 @@ import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health, meetings, usage
+from app.api import health, live, meetings, usage
 from app.config import Settings, get_settings
 from app.db import create_engine, create_session_factory
 from app.llm.factory import build_models
 from app.llm.router import LlmRouter
 from app.logging import configure_logging
+from app.meeting.hub import MeetingHub
+from app.meeting.responder import Responder
+from app.meeting.store import MeetingStore
 from app.usage import UsageRecorder
 
 log = structlog.get_logger()
@@ -31,9 +34,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as http_client:
                 models = build_models(settings, http_client)
                 app.state.session_factory = session_factory
-                app.state.llm_router = LlmRouter(models, on_attempt=UsageRecorder(session_factory))
+                llm_router = LlmRouter(models, on_attempt=UsageRecorder(session_factory))
+                hub = MeetingHub(MeetingStore(session_factory), Responder(llm_router))
+                app.state.llm_router = llm_router
+                app.state.hub = hub
                 log.info("started", models=[f"{m.provider}:{m.model}" for m in models])
-                yield
+                try:
+                    yield
+                finally:
+                    await hub.shutdown()
         finally:
             await engine.dispose()
 
@@ -47,5 +56,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(health.router)
     app.include_router(meetings.router)
+    app.include_router(live.router)
     app.include_router(usage.router)
     return app
