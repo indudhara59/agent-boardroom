@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { loadAccessCode } from "./access-code";
 import { liveMeetingUrl } from "./api";
+import type { Decision } from "./discussion";
 import {
   initialMeetingState,
   meetingReducer,
@@ -79,10 +80,27 @@ export function useMeeting(meetingId: string) {
     };
   }, [meetingId, attempt]);
 
-  const say = useCallback((text: string) => {
-    const pending = { clientId: crypto.randomUUID(), text };
+  const say = useCallback((text: string, discuss = false) => {
+    const pending = { clientId: crypto.randomUUID(), text, discuss };
     dispatch({ type: "say", pending });
     if (socketRef.current) sendMessage(socketRef.current, pending);
+  }, []);
+
+  const stopDiscussion = useCallback((id: number) => {
+    send(socketRef.current, { type: "stop_discussion", discussion_id: id });
+  }, []);
+
+  const continueDiscussion = useCallback((id: number) => {
+    send(socketRef.current, { type: "continue_discussion", discussion_id: id });
+  }, []);
+
+  const decide = useCallback((id: number, decision: Decision, note: string) => {
+    send(socketRef.current, {
+      type: "decide",
+      discussion_id: id,
+      decision,
+      note,
+    });
   }, []);
 
   /** Tries again, for example after an access code was entered. */
@@ -91,9 +109,16 @@ export function useMeeting(meetingId: string) {
     setAttempt((value) => value + 1);
   }, []);
 
-  return { state, say, reconnect };
+  return { state, say, stopDiscussion, continueDiscussion, decide, reconnect };
 }
 
-function sendMessage(socket: WebSocket, { clientId, text }: PendingMessage) {
-  socket.send(JSON.stringify({ type: "say", client_id: clientId, text }));
+function sendMessage(
+  socket: WebSocket,
+  { clientId, text, discuss }: PendingMessage,
+) {
+  send(socket, { type: "say", client_id: clientId, text, discuss });
+}
+
+function send(socket: WebSocket | null, event: object) {
+  socket?.send(JSON.stringify(event));
 }

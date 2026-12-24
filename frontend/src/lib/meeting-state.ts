@@ -1,9 +1,12 @@
 import type { Meeting } from "./api";
+import type { Discussion } from "./discussion";
 
 export type Message = {
   id: number;
   sender: string;
   content: string;
+  /** The part of a structured discussion that it belongs to. */
+  phase: string | null;
   client_id: string | null;
   created_at: string;
 };
@@ -15,10 +18,12 @@ export type ServerEvent =
       type: "welcome";
       meeting: Meeting;
       messages: Message[];
+      discussions: Discussion[];
       thinking: string[];
     }
   | { type: "message"; message: Message }
   | { type: "thinking"; agent_ids: string[] }
+  | { type: "discussion"; discussion: Discussion }
   | { type: "ended" }
   | {
       type: "problem";
@@ -34,7 +39,11 @@ export type Connection =
   | "not_found";
 
 /** Sent by this browser, but not yet confirmed by the server. */
-export type PendingMessage = { clientId: string; text: string };
+export type PendingMessage = {
+  clientId: string;
+  text: string;
+  discuss: boolean;
+};
 
 export type Problem = { code: ProblemCode; retryAfterSeconds: number | null };
 
@@ -42,6 +51,7 @@ export type MeetingState = {
   connection: Connection;
   meeting: Meeting | null;
   messages: Message[];
+  discussions: Discussion[];
   pending: PendingMessage[];
   thinking: string[];
   problem: Problem | null;
@@ -56,6 +66,7 @@ export const initialMeetingState: MeetingState = {
   connection: "connecting",
   meeting: null,
   messages: [],
+  discussions: [],
   pending: [],
   thinking: [],
   problem: null,
@@ -83,16 +94,30 @@ export function meetingReducer(
         ...withMessages(state, action.messages),
         connection: "live",
         meeting: action.meeting,
+        discussions: action.discussions,
         thinking: action.thinking,
       };
     case "message":
       return withMessages(state, [action.message]);
     case "thinking":
       return { ...state, thinking: action.agent_ids };
+    case "discussion": {
+      const { discussion } = action;
+      const others = state.discussions.filter(({ id }) => id !== discussion.id);
+      return {
+        ...state,
+        discussions: [...others, discussion].sort((a, b) => a.id - b.id),
+      };
+    }
     case "ended":
       return {
         ...state,
         meeting: state.meeting && { ...state.meeting, status: "ended" },
+        discussions: state.discussions.map((discussion) =>
+          discussion.status === "finished"
+            ? discussion
+            : { ...discussion, status: "stopped" },
+        ),
         thinking: [],
       };
     case "problem":

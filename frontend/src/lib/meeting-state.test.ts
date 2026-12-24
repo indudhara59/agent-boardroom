@@ -19,6 +19,7 @@ function message(id: number, clientId: string | null = null): Message {
     id,
     sender: clientId ? "lead" : "project_manager",
     content: `message ${id}`,
+    phase: null,
     client_id: clientId,
     created_at: "2026-12-24T19:00:00Z",
   };
@@ -29,7 +30,7 @@ function run(...actions: MeetingAction[]) {
 }
 
 function welcome(...messages: Message[]): MeetingAction {
-  return { type: "welcome", meeting, messages, thinking: [] };
+  return { type: "welcome", meeting, messages, discussions: [], thinking: [] };
 }
 
 test("messages from a reconnect are merged without duplicates and in order", () => {
@@ -44,7 +45,7 @@ test("messages from a reconnect are merged without duplicates and in order", () 
 test("a pending message disappears once the server confirms it", () => {
   const say = (clientId: string): MeetingAction => ({
     type: "say",
-    pending: { clientId, text: "Hello" },
+    pending: { clientId, text: "Hello", discuss: false },
   });
   const state = run(welcome(), say("a"), say("b"), {
     type: "message",
@@ -75,9 +76,32 @@ test("a problem is shown until the next message is sent", () => {
   expect(state.problem?.retryAfterSeconds).toBe(12);
   const next = meetingReducer(state, {
     type: "say",
-    pending: { clientId: "a", text: "Again" },
+    pending: { clientId: "a", text: "Again", discuss: false },
   });
   expect(next.problem).toBeNull();
+});
+
+test("a changed discussion replaces the old state and ends with the meeting", () => {
+  const discussion = {
+    id: 1,
+    topic: "Parking",
+    status: "running" as const,
+    next_turn: 0,
+    total_turns: 8,
+    first_message_id: 1,
+  outcome_message_id: null,
+    outcome: null,
+    decision: null,
+    decision_note: null,
+  };
+  const state = run(
+    welcome(),
+    { type: "discussion", discussion },
+    { type: "discussion", discussion: { ...discussion, next_turn: 1 } },
+  );
+  expect(state.discussions).toEqual([{ ...discussion, next_turn: 1 }]);
+  const ended = meetingReducer(state, { type: "ended" });
+  expect(ended.discussions[0].status).toBe("stopped");
 });
 
 test("an ended meeting is marked as ended", () => {

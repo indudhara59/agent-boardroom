@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -8,22 +9,26 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import type { MeetingState, Problem } from "@/lib/meeting-state";
+import { phaseTitle, type Decision, type Discussion } from "@/lib/discussion";
+import type { MeetingState, Message, Problem } from "@/lib/meeting-state";
 import { findMember, LEAD_ID } from "@/lib/team";
 import { Avatar } from "./avatar";
+import { OutcomeCard } from "./outcome-card";
 
 const MAX_MESSAGE_LENGTH = 4_000;
 
 export function Chat({
   state,
   onSay,
+  onDecide,
   composerRef,
 }: {
   state: MeetingState;
-  onSay: (text: string) => void;
+  onSay: (text: string, discuss: boolean) => void;
+  onDecide: (id: number, decision: Decision, note: string) => void;
   composerRef: RefObject<ComposerHandle | null>;
 }) {
-  const { meeting, messages, pending, thinking, problem } = state;
+  const { meeting, messages, discussions, pending, thinking, problem } = state;
   const listRef = useRef<HTMLDivElement>(null);
   const isAtEndRef = useRef(true);
 
@@ -31,7 +36,7 @@ export function Chat({
   useEffect(() => {
     const list = listRef.current;
     if (list && isAtEndRef.current) list.scrollTop = list.scrollHeight;
-  }, [messages, pending, thinking, problem]);
+  }, [messages, discussions, pending, thinking, problem]);
 
   function rememberPosition() {
     const list = listRef.current;
@@ -40,9 +45,9 @@ export function Chat({
       list.scrollHeight - list.scrollTop - list.clientHeight < 80;
   }
 
-  function say(text: string) {
+  function say(text: string, discuss: boolean) {
     isAtEndRef.current = true;
-    onSay(text);
+    onSay(text, discuss);
   }
 
   const isEmpty = messages.length === 0 && pending.length === 0;
@@ -68,14 +73,37 @@ export function Chat({
               : "Nothing was said in this meeting."}
           </p>
         )}
-        {messages.map((message) => (
-          <Entry
-            key={message.id}
-            sender={message.sender}
-            text={message.content}
-            note={formatTime(message.created_at)}
-          />
-        ))}
+        {messages.map((message, index) => {
+          const discussion = discussions.find(
+            ({ outcome_message_id }) => outcome_message_id === message.id,
+          );
+          return (
+            <Fragment key={message.id}>
+              {startsPhase(messages, index, discussions) && (
+                <h3 className="border-b border-line pb-1.5 text-sm font-medium text-signal">
+                  {phaseTitle(message.phase!)}
+                </h3>
+              )}
+              <Entry
+                sender={message.sender}
+                text={message.content}
+                note={formatTime(message.created_at)}
+              />
+              {discussion?.outcome && (
+                <OutcomeCard
+                  discussion={discussion}
+                  outcome={discussion.outcome}
+                  canDecide={
+                    state.connection === "live" && meeting?.status === "active"
+                  }
+                  onDecide={(decision, note) =>
+                    onDecide(discussion.id, decision, note)
+                  }
+                />
+              )}
+            </Fragment>
+          );
+        })}
         {pending.map((item) => (
           <Entry
             key={item.clientId}
@@ -100,6 +128,24 @@ export function Chat({
         <Composer ref={composerRef} onSay={say} isDisabled={!meeting} />
       )}
     </section>
+  );
+}
+
+/** Comments of the lead in between do not start a phase again. */
+function startsPhase(
+  messages: Message[],
+  index: number,
+  discussions: Discussion[],
+) {
+  const { phase } = messages[index];
+  if (!phase) return false;
+  const previous = messages.slice(0, index).findLast((m) => m.phase);
+  return (
+    previous?.phase !== phase ||
+    discussions.some(
+      ({ first_message_id: first }) =>
+        first > previous.id && first < messages[index].id,
+    )
   );
 }
 
@@ -141,7 +187,7 @@ function Composer({
   isDisabled,
 }: {
   ref: Ref<ComposerHandle>;
-  onSay: (text: string) => void;
+  onSay: (text: string, discuss: boolean) => void;
   isDisabled: boolean;
 }) {
   const [draft, setDraft] = useState("");
@@ -157,9 +203,9 @@ function Composer({
     },
   }));
 
-  function send() {
+  function send(discuss = false) {
     if (!text || isDisabled) return;
-    onSay(text);
+    onSay(text, discuss);
     setDraft("");
   }
 
@@ -189,9 +235,18 @@ function Composer({
         maxLength={MAX_MESSAGE_LENGTH}
         rows={1}
         aria-label="Message to the team"
-        placeholder="Say something to the team"
+        placeholder="Say something"
         className="field field-sizing-content max-h-40 min-w-0 flex-1 resize-none"
       />
+      <button
+        type="button"
+        onClick={() => send(true)}
+        disabled={!text || isDisabled}
+        title="Let the team discuss this topic step by step"
+        className="button-quiet"
+      >
+        Discuss
+      </button>
       <button
         type="submit"
         disabled={!text || isDisabled}

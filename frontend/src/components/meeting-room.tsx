@@ -4,15 +4,19 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { loadAccessCode, saveAccessCode } from "@/lib/access-code";
 import { endMeeting, type Meeting } from "@/lib/api";
+import { unfinishedDiscussion } from "@/lib/discussion";
 import type { Connection } from "@/lib/meeting-state";
 import { TEAM } from "@/lib/team";
 import { useMeeting } from "@/lib/use-meeting";
 import { Avatar } from "./avatar";
 import { Chat, type ComposerHandle } from "./chat";
+import { DiscussionBar } from "./discussion-bar";
 
 export function MeetingRoom({ meetingId }: { meetingId: string }) {
-  const { state, say, reconnect } = useMeeting(meetingId);
+  const { state, say, stopDiscussion, continueDiscussion, decide, reconnect } =
+    useMeeting(meetingId);
   const { connection, meeting, thinking } = state;
+  const discussion = unfinishedDiscussion(state.discussions);
   const composerRef = useRef<ComposerHandle>(null);
 
   if (connection === "not_found") {
@@ -34,6 +38,14 @@ export function MeetingRoom({ meetingId }: { meetingId: string }) {
   return (
     <main className="flex h-dvh flex-col">
       <TopBar meeting={meeting} connection={connection} />
+      {discussion && (
+        <DiscussionBar
+          discussion={discussion}
+          isLive={connection === "live"}
+          onStop={() => stopDiscussion(discussion.id)}
+          onContinue={() => continueDiscussion(discussion.id)}
+        />
+      )}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <ul className="grid shrink-0 grid-cols-7 gap-1.5 p-3 lg:min-h-0 lg:flex-1 lg:auto-rows-fr lg:grid-cols-3 lg:gap-3 lg:p-4">
           {TEAM.map((member) => (
@@ -52,7 +64,12 @@ export function MeetingRoom({ meetingId }: { meetingId: string }) {
           ))}
           <Tile name="You" role="Team lead" color="#f3efe4" isWide />
         </ul>
-        <Chat state={state} onSay={say} composerRef={composerRef} />
+        <Chat
+          state={state}
+          onSay={say}
+          onDecide={decide}
+          composerRef={composerRef}
+        />
       </div>
     </main>
   );
