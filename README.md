@@ -4,8 +4,8 @@ A voice meeting room where you are the team lead and six AI agents work for you.
 Give them a topic and they discuss how to do it, its drawbacks, its effects and its
 future use. Give them a task and they split it up, research it and report back.
 
-**Status:** in development. Stages 1 to 4 of 8 are complete: you can open a meeting
-room, talk to all six agents by text and let them discuss a topic. See the [project plan](docs/PLAN.md) for what
+**Status:** in development. Stages 1 to 5 of 8 are complete: you can open a meeting
+room, talk to all six agents by voice or text and let them discuss a topic. See the [project plan](docs/PLAN.md) for what
 comes next.
 
 ## The team
@@ -85,6 +85,23 @@ one only once. Rooms are held in memory, so run the backend as a single process.
   once per round, and a normal round has at most four turns.
 - You always have priority: if you write while the agents talk, the round stops after
   the current speaker and the team reacts to you.
+
+## Voice
+
+Press **Turn on voice** in the meeting room and start talking. Each agent answers in its
+own voice, and the next one waits until the last one has finished. To cut in, just talk:
+the agent stops, and the others drop what they were about to say.
+
+- **Listening** uses the browser's speech recognition. It works best in Chrome, which may
+  send the audio to its maker's servers to recognise it. In browsers without it, you can
+  type and still hear the team.
+- **Natural voices** come from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), a
+  speech model that runs in your browser. It is downloaded once and speaks English only.
+  Until it is ready, on slow computers and in other languages, the voices of your device
+  are used.
+- **Headphones** work best. With speakers, the app filters out the agents' own voices, but
+  not perfectly.
+- The microphone only works on `localhost` or over HTTPS.
 
 ## How a discussion works
 
