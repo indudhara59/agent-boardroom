@@ -1,9 +1,12 @@
 import {
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type Ref,
+  type RefObject,
 } from "react";
 import type { MeetingState, Problem } from "@/lib/meeting-state";
 import { findMember, LEAD_ID } from "@/lib/team";
@@ -14,9 +17,11 @@ const MAX_MESSAGE_LENGTH = 4_000;
 export function Chat({
   state,
   onSay,
+  composerRef,
 }: {
   state: MeetingState;
   onSay: (text: string) => void;
+  composerRef: RefObject<ComposerHandle | null>;
 }) {
   const { meeting, messages, pending, thinking, problem } = state;
   const listRef = useRef<HTMLDivElement>(null);
@@ -92,7 +97,7 @@ export function Chat({
         )}
       </div>
       {meeting?.status !== "ended" && (
-        <Composer onSay={say} isDisabled={!meeting} />
+        <Composer ref={composerRef} onSay={say} isDisabled={!meeting} />
       )}
     </section>
   );
@@ -125,15 +130,32 @@ function Entry({
   );
 }
 
+export type ComposerHandle = {
+  /** Starts the message with a name, so that person answers. */
+  address: (name: string) => void;
+};
+
 function Composer({
+  ref,
   onSay,
   isDisabled,
 }: {
+  ref: Ref<ComposerHandle>;
   onSay: (text: string) => void;
   isDisabled: boolean;
 }) {
   const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const text = draft.trim();
+
+  useImperativeHandle(ref, () => ({
+    address(name) {
+      setDraft((current) =>
+        current.startsWith(`${name}, `) ? current : `${name}, ${current}`,
+      );
+      inputRef.current?.focus();
+    },
+  }));
 
   function send() {
     if (!text || isDisabled) return;
@@ -160,6 +182,7 @@ function Composer({
       className="flex items-end gap-2 border-t border-line p-3"
     >
       <textarea
+        ref={inputRef}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={sendOnEnter}

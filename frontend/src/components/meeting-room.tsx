@@ -1,18 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { loadAccessCode, saveAccessCode } from "@/lib/access-code";
 import { endMeeting, type Meeting } from "@/lib/api";
 import type { Connection } from "@/lib/meeting-state";
 import { TEAM } from "@/lib/team";
 import { useMeeting } from "@/lib/use-meeting";
 import { Avatar } from "./avatar";
-import { Chat } from "./chat";
+import { Chat, type ComposerHandle } from "./chat";
 
 export function MeetingRoom({ meetingId }: { meetingId: string }) {
   const { state, say, reconnect } = useMeeting(meetingId);
   const { connection, meeting, thinking } = state;
+  const composerRef = useRef<ComposerHandle>(null);
 
   if (connection === "not_found") {
     return (
@@ -42,11 +43,16 @@ export function MeetingRoom({ meetingId }: { meetingId: string }) {
               role={member.role}
               color={member.color}
               isThinking={thinking.includes(member.id)}
+              onSelect={
+                meeting?.status === "active"
+                  ? () => composerRef.current?.address(member.name)
+                  : undefined
+              }
             />
           ))}
           <Tile name="You" role="Team lead" color="#f3efe4" isWide />
         </ul>
-        <Chat state={state} onSay={say} />
+        <Chat state={state} onSay={say} composerRef={composerRef} />
       </div>
     </main>
   );
@@ -141,12 +147,14 @@ function Tile({
   color,
   isThinking = false,
   isWide = false,
+  onSelect,
 }: {
   name: string;
   role: string;
   color: string;
   isThinking?: boolean;
   isWide?: boolean;
+  onSelect?: () => void;
 }) {
   return (
     <li
@@ -167,6 +175,16 @@ function Tile({
           {isThinking ? "Thinking…" : role}
         </p>
       </div>
+      {onSelect && (
+        // Covers the whole tile, so it can be tapped anywhere.
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-label={`Talk to ${name}`}
+          title={`Talk to ${name}`}
+          className="absolute inset-0 cursor-pointer rounded-lg border border-transparent hover:border-muted"
+        />
+      )}
     </li>
   );
 }
