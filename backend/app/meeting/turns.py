@@ -16,8 +16,8 @@ EVERYONE = re.compile(
 NAMES = {agent: re.compile(rf"\b{re.escape(agent.name)}\b", re.IGNORECASE) for agent in TEAM}
 
 
-def unanswered_text(history: Sequence[Message], answered_up_to: int | None = None) -> str:
-    """What the lead said that nobody has reacted to yet.
+def unanswered_texts(history: Sequence[Message], answered_up_to: int | None = None) -> list[str]:
+    """What the lead said that nobody has reacted to yet, newest first.
 
     `answered_up_to` is the last message that earlier rounds took into account. Position
     alone is not enough: when the lead interrupts, the current speaker's answer is stored
@@ -31,7 +31,7 @@ def unanswered_text(history: Sequence[Message], answered_up_to: int | None = Non
             texts.append(message.content)
         elif answered_up_to is None:
             break
-    return "\n".join(reversed(texts))
+    return texts
 
 
 def addressed_agents(text: str) -> list[Agent]:

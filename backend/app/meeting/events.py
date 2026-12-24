@@ -45,7 +45,15 @@ class Decide(BaseModel):
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
 
 
-ClientEvent = Annotated[Say | ControlDiscussion | Decide, Field(discriminator="type")]
+class Listening(BaseModel):
+    """Sent by browsers that read answers aloud, so nobody speaks over someone else."""
+
+    type: Literal["listening"]
+    # Id of the last message that was played to the end. Empty when voice is turned off.
+    heard_up_to: int | None
+
+
+ClientEvent = Annotated[Say | ControlDiscussion | Decide | Listening, Field(discriminator="type")]
 client_event_adapter: TypeAdapter[ClientEvent] = TypeAdapter(ClientEvent)
 
 

@@ -13,7 +13,7 @@ from app.meeting.turns import (
     addressed_agents,
     asked_colleague,
     parse_speakers,
-    unanswered_text,
+    unanswered_texts,
 )
 from app.models import Memory, Message
 from app.team import (
@@ -60,7 +60,7 @@ def test_only_new_messages_of_the_lead_decide_who_speaks() -> None:
         message("lead", "Jonas?"),
         message("lead", "Please hurry"),
     ]
-    assert unanswered_text(history) == "Jonas?\nPlease hurry"
+    assert unanswered_texts(history) == ["Please hurry", "Jonas?"]
 
 
 def test_interruption_is_noticed_although_an_answer_follows_it() -> None:
@@ -69,7 +69,7 @@ def test_interruption_is_noticed_although_an_answer_follows_it() -> None:
         Message(id=2, sender="lead", content="Wait, Ines first"),
         Message(id=3, sender="developer", content="Two weeks."),
     ]
-    assert unanswered_text(history, answered_up_to=1) == "Wait, Ines first"
+    assert unanswered_texts(history, answered_up_to=1) == ["Wait, Ines first"]
 
 
 def test_model_choice_is_read_leniently() -> None:
