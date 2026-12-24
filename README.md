@@ -4,9 +4,9 @@ A voice meeting room where you are the team lead and six AI agents work for you.
 Give them a topic and they discuss how to do it, its drawbacks, its effects and its
 future use. Give them a task and they split it up, research it and report back.
 
-**Status:** in development. Stages 1 and 2 of 8 are complete: you can open a meeting
-room and chat, and the project manager answers. See the [project plan](docs/PLAN.md)
-for what comes next.
+**Status:** in development. Stages 1 to 3 of 8 are complete: you can open a meeting
+room and talk to all six agents by text. See the [project plan](docs/PLAN.md) for what
+comes next.
 
 ## The team
 
@@ -75,6 +75,23 @@ The browser keeps one WebSocket open per meeting. Messages are stored before the
 shown, so a lost connection or a server restart does not lose the conversation. After
 a reconnect, the browser sends unconfirmed messages again and the server stores each
 one only once. Rooms are held in memory, so run the backend as a single process.
+
+## Who speaks when
+
+- Call an agent by name, or click its tile, and that agent answers.
+- Say "everyone" or "the whole team" to hear all six. The project manager speaks last.
+- Otherwise a small model call picks the one to three agents who fit the question.
+- An agent who is asked a question by a colleague answers next. Each agent speaks at most
+  once per round, and a normal round has at most four turns.
+- You always have priority: if you write while the agents talk, the round stops after
+  the current speaker and the team reacts to you.
+
+## What the team remembers
+
+When a meeting ends, one model call writes up to six short notes about decisions, facts,
+wishes and open questions. Some are for the whole team and some for one agent. They are
+part of later meetings, and you can delete each one on the start page. If the model is
+not available at that moment, the notes are written when the next meeting starts or ends.
 
 ## How model calls work
 
