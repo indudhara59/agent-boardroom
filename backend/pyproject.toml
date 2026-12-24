@@ -1,0 +1,52 @@
+[project]
+name = "agent-boardroom-backend"
+version = "0.1.0"
+description = "Backend for Agent Boardroom, a voice meeting room with a team of AI agents."
+requires-python = ">=3.13"
+dependencies = [
+    "alembic>=1.20",
+    "asyncpg>=0.32",
+    "fastapi>=0.168",
+    "greenlet>=3.5",
+    "httpx>=0.29",
+    "pydantic-settings>=2.16",
+    "sqlalchemy>=2.1",
+    "structlog>=26.1",
+    "tzdata>=2026.1",
+    "uvicorn>=0.58",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5",
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "ruff>=0.17",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "SIM", "RUF"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["app", "tests", "migrations"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
