@@ -1,9 +1,4 @@
-"use client";
-
-import { useEffect, useState } from "react";
-import { fetchReadiness, type Readiness } from "@/lib/api";
-
-const RETRY_DELAY_MS = 5_000;
+import type { Readiness } from "@/lib/api";
 
 const MODEL_LABELS: Record<Readiness["model"], string> = {
   live: "Connected",
@@ -11,32 +6,13 @@ const MODEL_LABELS: Record<Readiness["model"], string> = {
   not_configured: "No API key set",
 };
 
-export function ServiceStatus() {
-  const [readiness, setReadiness] = useState<Readiness | null>(null);
-  const [isWaking, setIsWaking] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    async function check() {
-      try {
-        setReadiness(await fetchReadiness(controller.signal));
-      } catch {
-        if (controller.signal.aborted) return;
-        // The free server sleeps when idle, so keep trying until it answers.
-        setIsWaking(true);
-        timer = setTimeout(check, RETRY_DELAY_MS);
-      }
-    }
-
-    void check();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, []);
-
+export function ServiceStatus({
+  readiness,
+  isWaking,
+}: {
+  readiness: Readiness | null;
+  isWaking: boolean;
+}) {
   return (
     <section aria-labelledby="status-heading">
       <h2 id="status-heading" className="text-xl font-semibold">
@@ -84,7 +60,10 @@ function Item({
     <div>
       <dt className="text-sm text-muted">{label}</dt>
       <dd className="mt-1 flex items-center gap-2">
-        <span aria-hidden className={`size-2 shrink-0 rounded-full ${TONES[tone]}`} />
+        <span
+          aria-hidden
+          className={`size-2 shrink-0 rounded-full ${TONES[tone]}`}
+        />
         {value}
       </dd>
     </div>

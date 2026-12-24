@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import select
 
-from app.api.deps import SessionDep, require_access_code
+from app.api.deps import HubDep, SessionDep, require_access_code
 from app.models import Meeting, MeetingStatus
 
 router = APIRouter(
@@ -58,11 +58,12 @@ async def get_meeting(meeting_id: uuid.UUID, session: SessionDep) -> Meeting:
 
 
 @router.post("/{meeting_id}/end", response_model=MeetingRead)
-async def end_meeting(meeting_id: uuid.UUID, session: SessionDep) -> Meeting:
+async def end_meeting(meeting_id: uuid.UUID, session: SessionDep, hub: HubDep) -> Meeting:
     """Ending a meeting twice is allowed and keeps the first end time."""
     meeting = await get_meeting(meeting_id, session)
     if meeting.status != MeetingStatus.ENDED:
         meeting.status = MeetingStatus.ENDED
         meeting.ended_at = datetime.now(UTC)
         await session.commit()
+        hub.end(meeting_id)
     return meeting

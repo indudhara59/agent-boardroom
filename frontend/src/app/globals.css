@@ -15,3 +15,28 @@ body {
   background: var(--color-ink);
   color: var(--color-paper);
 }
+
+:focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 2px;
+}
+
+@utility field {
+  @apply w-full rounded-md border border-line bg-panel px-3 py-2.5 placeholder:text-muted;
+}
+
+@utility button-base {
+  @apply inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md px-4 py-2.5 font-medium disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@utility button-primary {
+  @apply button-base bg-signal text-ink not-disabled:hover:bg-paper;
+}
+
+@utility button-danger {
+  @apply button-base bg-bad text-ink not-disabled:hover:bg-paper;
+}
+
+@utility button-quiet {
+  @apply button-base border border-line hover:border-muted;
+}

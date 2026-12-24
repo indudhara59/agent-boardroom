@@ -1,0 +1,38 @@
+[
+  {
+    "id": "project_manager",
+    "name": "Maya",
+    "role": "Project manager",
+    "job": "Runs the discussion and splits up the work"
+  },
+  {
+    "id": "researcher",
+    "name": "Jonas",
+    "role": "Researcher",
+    "job": "Finds facts, options and sources"
+  },
+  {
+    "id": "architect",
+    "name": "Amara",
+    "role": "Architect",
+    "job": "Decides how it should be built"
+  },
+  {
+    "id": "developer",
+    "name": "Leo",
+    "role": "Developer",
+    "job": "Judges feasibility, effort and technical risk"
+  },
+  {
+    "id": "qa_security",
+    "name": "Ines",
+    "role": "QA and security",
+    "job": "Challenges ideas and finds weak points"
+  },
+  {
+    "id": "product_analyst",
+    "name": "Kenji",
+    "role": "Product analyst",
+    "job": "Looks at impact and future use"
+  }
+]
