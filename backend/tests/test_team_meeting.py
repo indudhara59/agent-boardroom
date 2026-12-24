@@ -28,6 +28,7 @@ class TeamModel:
         self.speakers = "developer"
         self.lines: dict[str, str] = {}
         self.notes = "none"
+        self.outcome = "{}"
         self.is_down = False
         self.on_next_choice: Callable[[], object] | None = None
         self.on_next_speech: Callable[[], object] | None = None
@@ -40,6 +41,8 @@ class TeamModel:
             text = await self.choose()
         elif request.purpose == "remember":
             text = self.notes
+        elif request.purpose == "summarise":
+            text = self.outcome
         else:
             if self.on_next_speech is not None:
                 interrupt, self.on_next_speech = self.on_next_speech, None

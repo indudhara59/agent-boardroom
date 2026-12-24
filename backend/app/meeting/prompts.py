@@ -44,7 +44,29 @@ in the order they should speak. If the team lead refers to a role, choose that p
 greeting, small talk or a question about organisation, choose only project_manager. Prefer \
 fewer people for simple questions, and include someone critical when an idea is judged.
 
-Answer only with the ids, separated by commas."""
+Only if the team lead explicitly asks the team to discuss or debate a topic among themselves, \
+in any language, answer with the single word: discussion
+
+Otherwise answer only with the ids, separated by commas."""
+
+SUMMARY_PROMPT = """\
+You are Maya, the project manager. Your team just discussed: "{topic}". Sum it up for the \
+team lead, who has to decide.
+
+Answer only with one JSON object with these keys:
+- "how": how to do it, 1 to 3 short points
+- "drawbacks": drawbacks and risks, 1 to 3 short points
+- "effects": effects of doing it, 1 to 3 short points
+- "future": future use, 1 to 3 short points
+- "disagreements": where the team disagreed and who held which view, 0 to 2 short points
+- "verdict": "yes", "yes_with_conditions" or "no"
+- "recommendation": your recommendation with the main reason, 2 or 3 plain spoken sentences \
+addressed to the team lead
+- "next_step": the first concrete step if the team lead follows the recommendation
+
+Use only what was said in the discussion, and keep uncertain points marked as uncertain. Take \
+the comments of the team lead into account. Be willing to recommend "no". Write the texts in \
+the language of the discussion, without markdown."""
 
 MEMORY_PROMPT = """\
 A team meeting about "{title}" has ended. Write down what the team should still know in later \
@@ -65,7 +87,11 @@ religion or politics.
 
 
 def speaker_messages(
-    agent: Agent, title: str, history: Sequence[Message], memories: Sequence[Memory]
+    agent: Agent,
+    title: str,
+    history: Sequence[Message],
+    memories: Sequence[Memory],
+    task: str = "",
 ) -> list[ChatMessage]:
     system = SPEAKER_PROMPT.format(
         name=agent.name,
@@ -91,7 +117,7 @@ def speaker_messages(
             messages.append(ChatMessage("assistant", message.content))
         else:
             lines.append(_line(message))
-    lines.append(f"[It is your turn to speak, {agent.name}.]")
+    lines.append(f"[{task} It is your turn to speak, {agent.name}.]".replace("[ ", "["))
     messages.append(ChatMessage("user", "\n\n".join(lines)))
     return messages
 
@@ -100,6 +126,13 @@ def director_messages(history: Sequence[Message]) -> list[ChatMessage]:
     return [
         ChatMessage("system", DIRECTOR_PROMPT.format(team=TEAM_LIST)),
         ChatMessage("user", transcript(history, MAX_DIRECTOR_CHARACTERS)),
+    ]
+
+
+def summary_messages(topic: str, history: Sequence[Message]) -> list[ChatMessage]:
+    return [
+        ChatMessage("system", SUMMARY_PROMPT.format(topic=topic)),
+        ChatMessage("user", transcript(history, MAX_HISTORY_CHARACTERS)),
     ]
 
 

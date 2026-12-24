@@ -4,7 +4,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter
+
+from app.meeting.discussion import TURNS, Outcome
 
 MAX_MESSAGE_LENGTH = 4000
 
@@ -27,6 +29,24 @@ class Say(BaseModel):
     type: Literal["say"]
     client_id: uuid.UUID
     text: MessageText
+    # Asks for a structured discussion about the text instead of a short answer.
+    discuss: bool = False
+
+
+class ControlDiscussion(BaseModel):
+    type: Literal["stop_discussion", "continue_discussion"]
+    discussion_id: int
+
+
+class Decide(BaseModel):
+    type: Literal["decide"]
+    discussion_id: int
+    decision: Literal["approved", "rejected"]
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+
+ClientEvent = Annotated[Say | ControlDiscussion | Decide, Field(discriminator="type")]
+client_event_adapter: TypeAdapter[ClientEvent] = TypeAdapter(ClientEvent)
 
 
 # To the browser
@@ -48,14 +68,31 @@ class MessageInfo(BaseModel):
     id: int
     sender: str
     content: str
+    phase: str | None
     client_id: uuid.UUID | None
     created_at: datetime
+
+
+class DiscussionInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    topic: str
+    status: Literal["running", "paused", "stopped", "finished"]
+    next_turn: int
+    total_turns: int = len(TURNS)
+    first_message_id: int
+    outcome_message_id: int | None
+    outcome: Outcome | None
+    decision: Literal["approved", "rejected"] | None
+    decision_note: str | None
 
 
 class Welcome(BaseModel):
     type: Literal["welcome"] = "welcome"
     meeting: MeetingInfo
     messages: list[MessageInfo]
+    discussions: list[DiscussionInfo]
     thinking: list[str]
 
 
@@ -71,6 +108,11 @@ class ThinkingChanged(BaseModel):
     agent_ids: list[str]
 
 
+class DiscussionChanged(BaseModel):
+    type: Literal["discussion"] = "discussion"
+    discussion: DiscussionInfo
+
+
 class MeetingEnded(BaseModel):
     type: Literal["ended"] = "ended"
 
@@ -81,4 +123,4 @@ class Problem(BaseModel):
     retry_after_seconds: int | None = None
 
 
-ServerEvent = Welcome | MessageAdded | ThinkingChanged | MeetingEnded | Problem
+ServerEvent = Welcome | MessageAdded | ThinkingChanged | DiscussionChanged | MeetingEnded | Problem

@@ -10,7 +10,16 @@ from pydantic import ValidationError
 
 from app.api.deps import is_access_code_valid
 from app.config import Settings
-from app.meeting.events import Join, MeetingInfo, MessageInfo, Problem, Say, ServerEvent, Welcome
+from app.meeting.events import (
+    DiscussionInfo,
+    Join,
+    MeetingInfo,
+    MessageInfo,
+    Problem,
+    ServerEvent,
+    Welcome,
+    client_event_adapter,
+)
 from app.meeting.hub import MeetingHub
 
 router = APIRouter()
@@ -87,12 +96,17 @@ async def _attend(
     room = hub.join(meeting_id, connection)
     forwarding: asyncio.Task[None] | None = None
     try:
+        await room.restore()
         messages = await hub.store.recent_messages(meeting_id)
         meeting = await hub.store.get_meeting(meeting_id)
         connection.send(
             Welcome(
                 meeting=MeetingInfo.model_validate(meeting),
                 messages=[MessageInfo.model_validate(message) for message in messages],
+                discussions=[
+                    DiscussionInfo.model_validate(discussion)
+                    for discussion in await hub.store.discussions(meeting_id)
+                ],
                 thinking=room.thinking,
             )
         )
@@ -100,11 +114,11 @@ async def _attend(
         while True:
             text = await _receive_text(websocket)
             try:
-                event = Say.model_validate_json(text)
+                event = client_event_adapter.validate_json(text)
             except ValidationError:
                 connection.send(Problem(code="invalid_message"))
                 continue
-            await room.say(connection, event)
+            await room.handle(connection, event)
     finally:
         room.leave(connection)
         if forwarding is not None:

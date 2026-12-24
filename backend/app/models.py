@@ -3,6 +3,7 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -16,6 +17,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -62,9 +64,48 @@ class Message(Base):
     # "lead" or the id of an agent.
     sender: Mapped[str] = mapped_column(String(50))
     content: Mapped[str] = mapped_column(Text)
+    # Set for contributions to a structured discussion.
+    phase: Mapped[str | None] = mapped_column(String(20))
     # Chosen by the browser, so a message that is sent again after a
     # connection loss is stored only once.
     client_id: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DiscussionStatus(StrEnum):
+    RUNNING = "running"
+    # Interrupted by a model or server problem. The lead can continue it.
+    PAUSED = "paused"
+    STOPPED = "stopped"
+    FINISHED = "finished"
+
+
+class Discussion(Base):
+    """A structured discussion about one topic, with its result and the lead's decision."""
+
+    __tablename__ = "discussions"
+    __table_args__ = (
+        CheckConstraint(
+            "status in ('running', 'paused', 'stopped', 'finished')", name="status_valid"
+        ),
+        CheckConstraint("decision in ('approved', 'rejected')", name="decision_valid"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    meeting_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    topic: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default=DiscussionStatus.RUNNING)
+    # Position in the list of turns, so a paused discussion continues where it was.
+    next_turn: Mapped[int] = mapped_column(default=0)
+    # The request that started it. The summary covers everything from here on.
+    first_message_id: Mapped[int] = mapped_column(BigInteger)
+    # The recommendation that closed it.
+    outcome_message_id: Mapped[int | None] = mapped_column(BigInteger)
+    outcome: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    decision: Mapped[str | None] = mapped_column(String(20))
+    decision_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
