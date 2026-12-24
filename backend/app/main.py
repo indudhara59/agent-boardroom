@@ -1,0 +1,51 @@
+"""Application entry point: `uvicorn app.main:create_app --factory`."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import httpx
+import structlog
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api import health, meetings, usage
+from app.config import Settings, get_settings
+from app.db import create_engine, create_session_factory
+from app.llm.factory import build_models
+from app.llm.router import LlmRouter
+from app.logging import configure_logging
+from app.usage import UsageRecorder
+
+log = structlog.get_logger()
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(settings)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        engine = create_engine(settings.database_url)
+        session_factory = create_session_factory(engine)
+        try:
+            async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as http_client:
+                models = build_models(settings, http_client)
+                app.state.session_factory = session_factory
+                app.state.llm_router = LlmRouter(models, on_attempt=UsageRecorder(session_factory))
+                log.info("started", models=[f"{m.provider}:{m.model}" for m in models])
+                yield
+        finally:
+            await engine.dispose()
+
+    app = FastAPI(title="Agent Boardroom API", version="0.1.0", lifespan=lifespan)
+    app.state.settings = settings
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "X-Access-Code"],
+    )
+    app.include_router(health.router)
+    app.include_router(meetings.router)
+    app.include_router(usage.router)
+    return app
