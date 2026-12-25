@@ -4,7 +4,10 @@ import asyncio
 import math
 import uuid
 from collections.abc import Awaitable, Sequence
+from contextlib import suppress
+from dataclasses import dataclass
 from typing import Protocol
+from zoneinfo import ZoneInfo
 
 import structlog
 from sqlalchemy.exc import SQLAlchemyError
@@ -12,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.llm.types import AllModelsFailedError, LlmError
 from app.meeting.desk import TaskDesk
 from app.meeting.discussion import TURNS, is_stop_request
+from app.meeting.document_desk import DocumentDesk
 from app.meeting.events import (
     CancelTask,
     ClientEvent,
@@ -19,24 +23,36 @@ from app.meeting.events import (
     Decide,
     DiscussionChanged,
     DiscussionInfo,
+    DocumentChanged,
+    DocumentInfo,
     Listening,
     MeetingEnded,
     MessageAdded,
     MessageInfo,
     Problem,
+    RetryDocument,
     RetryTasks,
     Say,
     ServerEvent,
     TaskChanged,
     TaskInfo,
     ThinkingChanged,
+    WriteDocument,
 )
 from app.meeting.responder import Responder
 from app.meeting.store import UNFINISHED, MeetingStore
 from app.meeting.turns import Round
 from app.meeting.work import WorkRequest
 from app.meeting.worker import TaskWorker
-from app.models import Discussion, DiscussionStatus, Meeting, Message, Task
+from app.meeting.writer import DocumentRequest, DocumentWriter
+from app.models import (
+    Discussion,
+    DiscussionStatus,
+    Meeting,
+    Message,
+    Task,
+    WrittenDocument,
+)
 from app.team import LEAD_ID, PROJECT_MANAGER
 
 log = structlog.get_logger()
@@ -52,6 +68,13 @@ class Listener(Protocol):
         """Queue an event for one browser. Must not block."""
 
 
+@dataclass(frozen=True, slots=True)
+class Report:
+    agent_id: str
+    text: str
+    task_id: int | None = None
+
+
 class MeetingRoom:
     """All team activity happens in a single task, so only one agent speaks at a time."""
 
@@ -61,6 +84,7 @@ class MeetingRoom:
         store: MeetingStore,
         responder: Responder,
         worker: TaskWorker,
+        writer: DocumentWriter,
     ) -> None:
         self._meeting_id = meeting_id
         self._store = store
@@ -71,10 +95,19 @@ class MeetingRoom:
             store,
             worker,
             on_changed=lambda task: self._broadcast(_task_changed(task)),
-            on_finished=self._report_task,
+            on_finished=lambda task: self._report(
+                Report(task.agent_id, task.spoken or task.title, task.id)
+            ),
         )
-        # Finished tasks that nobody has told the lead about yet.
-        self._reports: list[Task] = []
+        self._document_desk = DocumentDesk(
+            meeting_id,
+            store,
+            writer,
+            on_changed=lambda document: self._broadcast(_document_changed(document)),
+            on_finished=lambda spoken: self._report(Report(PROJECT_MANAGER.id, spoken)),
+        )
+        # Finished work that nobody has told the lead about yet.
+        self._reports: list[Report] = []
         self._listeners: set[Listener] = set()
         self._work_task: asyncio.Task[None] | None = None
         self._reply_needed = False
@@ -92,7 +125,12 @@ class MeetingRoom:
     @property
     def is_idle(self) -> bool:
         is_talking = self._work_task is not None and not self._work_task.done()
-        return not self._listeners and not is_talking and self._desk.is_idle
+        return (
+            not self._listeners
+            and not is_talking
+            and self._desk.is_idle
+            and self._document_desk.is_idle
+        )
 
     def join(self, listener: Listener) -> None:
         self._listeners.add(listener)
@@ -101,6 +139,12 @@ class MeetingRoom:
         self._listeners.discard(listener)
         self._heard_up_to.pop(listener, None)
         self._playback_changed.set()
+
+    def use_time_zone(self, name: str | None) -> None:
+        if name is not None:
+            # An unknown name raises a KeyError.
+            with suppress(KeyError, ValueError, OSError):
+                self._document_desk.time_zone = ZoneInfo(name)
 
     async def restore(self) -> None:
         """Pick up what was unfinished before a restart. It waits for the lead."""
@@ -113,6 +157,7 @@ class MeetingRoom:
                         discussion.id, status=DiscussionStatus.PAUSED
                     )
             await self._store.fail_unfinished_tasks(self._meeting_id)
+            await self._store.fail_unfinished_documents(self._meeting_id)
             self._is_restored = True
 
     async def handle(self, listener: Listener, event: ClientEvent) -> None:
@@ -128,6 +173,10 @@ class MeetingRoom:
                     await self._desk.retry()
                 case CancelTask():
                     await self._desk.cancel_task(event.task_id)
+                case WriteDocument():
+                    await self._document_desk.add(DocumentRequest(event.kind, ""))
+                case RetryDocument():
+                    await self._document_desk.retry(event.document_id)
                 case Listening():
                     self._update_listening(listener, event)
         except DATABASE_ERRORS as error:
@@ -145,6 +194,7 @@ class MeetingRoom:
 
     async def stop(self) -> None:
         await self._desk.stop()
+        await self._document_desk.stop()
         if self._work_task is not None:
             self._work_task.cancel()
             await asyncio.gather(self._work_task, return_exceptions=True)
@@ -224,7 +274,7 @@ class MeetingRoom:
                     if not await self._report_problems(self._continue_discussion(self._discussion)):
                         await self._pause_discussion()
                 elif self._reports:
-                    await self._report_problems(self._give_report(self._reports.pop(0)))
+                    await self._report_problems(self._say_as(self._reports.pop(0)))
                 else:
                     break
         finally:
@@ -261,6 +311,10 @@ class MeetingRoom:
             await self._start_discussion(plan.topic, request_id)
             self._requested_mode = "talk"
             self._answered_up_to = newest_id
+            return
+        if plan.document is not None:
+            self._answered_up_to = newest_id
+            await self._document_desk.add(plan.document)
             return
         if plan.work is not None:
             await self._assign_work(meeting, history, plan.work)
@@ -299,17 +353,17 @@ class MeetingRoom:
         for task in tasks:
             self._broadcast(_task_changed(task))
         self._desk.start()
-        await self._say_as(PROJECT_MANAGER.id, plan.announcement)
+        await self._say_as(Report(PROJECT_MANAGER.id, plan.announcement))
 
-    def _report_task(self, task: Task) -> None:
-        self._reports.append(task)
+    def _report(self, report: Report) -> None:
+        self._reports.append(report)
         self._start_working()
 
-    async def _give_report(self, task: Task) -> None:
-        await self._say_as(task.agent_id, task.spoken or task.title, task.id)
-
-    async def _say_as(self, agent_id: str, text: str, task_id: int | None = None) -> None:
-        added = await self._store.add_message(self._meeting_id, agent_id, text, task_id=task_id)
+    async def _say_as(self, report: Report) -> None:
+        """Lets an agent say a prepared text. After the meeting has ended, nothing is said."""
+        added = await self._store.add_message(
+            self._meeting_id, report.agent_id, report.text, task_id=report.task_id
+        )
         if added is not None:
             self._broadcast(_message_added(added[0]))
             await self._wait_until_heard(added[0])
@@ -454,3 +508,7 @@ def _discussion_changed(discussion: Discussion) -> DiscussionChanged:
 
 def _task_changed(task: Task) -> TaskChanged:
     return TaskChanged(task=TaskInfo.model_validate(task))
+
+
+def _document_changed(document: WrittenDocument) -> DocumentChanged:
+    return DocumentChanged(document=DocumentInfo.model_validate(document))

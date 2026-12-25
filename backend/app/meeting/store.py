@@ -12,12 +12,15 @@ from app.meeting.work import PlannedTask
 from app.models import (
     Discussion,
     DiscussionStatus,
+    DocumentKind,
+    DocumentStatus,
     Meeting,
     MeetingStatus,
     Memory,
     Message,
     Task,
     TaskStatus,
+    WrittenDocument,
 )
 from app.team import LEAD_ID
 
@@ -279,3 +282,77 @@ class MeetingStore:
                 .returning(Task)
             )
             return sorted(moved, key=lambda task: task.id)
+
+    async def documents(self, meeting_id: uuid.UUID) -> list[WrittenDocument]:
+        async with self._session_factory() as session:
+            return list(
+                await session.scalars(
+                    select(WrittenDocument)
+                    .where(WrittenDocument.meeting_id == meeting_id)
+                    .order_by(WrittenDocument.id)
+                )
+            )
+
+    async def add_document(
+        self, meeting_id: uuid.UUID, kind: DocumentKind, request: str
+    ) -> WrittenDocument | None:
+        """Also works after the meeting. Returns None if the same one is already being written."""
+        async with self._session_factory.begin() as session:
+            # The lock keeps a double click from creating two documents.
+            await session.get(Meeting, meeting_id, with_for_update=True)
+            running = await session.scalar(
+                select(WrittenDocument.id).where(
+                    WrittenDocument.meeting_id == meeting_id,
+                    WrittenDocument.kind == kind,
+                    WrittenDocument.request == request,
+                    WrittenDocument.status == DocumentStatus.WRITING,
+                )
+            )
+            if running is not None:
+                return None
+            document = WrittenDocument(meeting_id=meeting_id, kind=kind, request=request)
+            session.add(document)
+            await session.flush()
+            await session.refresh(document)
+            return document
+
+    async def next_document(self, meeting_id: uuid.UUID) -> WrittenDocument | None:
+        async with self._session_factory() as session:
+            document: WrittenDocument | None = await session.scalar(
+                select(WrittenDocument)
+                .where(
+                    WrittenDocument.meeting_id == meeting_id,
+                    WrittenDocument.status == DocumentStatus.WRITING,
+                )
+                .order_by(WrittenDocument.id)
+                .limit(1)
+            )
+            return document
+
+    async def update_document(
+        self, meeting_id: uuid.UUID, document_id: int, expected: DocumentStatus, **values: Any
+    ) -> WrittenDocument | None:
+        """Change a document that has the expected state. Returns None otherwise."""
+        async with self._session_factory.begin() as session:
+            document: WrittenDocument | None = await session.scalar(
+                update(WrittenDocument)
+                .where(
+                    WrittenDocument.id == document_id,
+                    WrittenDocument.meeting_id == meeting_id,
+                    WrittenDocument.status == expected,
+                )
+                .values(**values)
+                .returning(WrittenDocument)
+            )
+            return document
+
+    async def fail_unfinished_documents(self, meeting_id: uuid.UUID) -> None:
+        async with self._session_factory.begin() as session:
+            await session.execute(
+                update(WrittenDocument)
+                .where(
+                    WrittenDocument.meeting_id == meeting_id,
+                    WrittenDocument.status == DocumentStatus.WRITING,
+                )
+                .values(status=DocumentStatus.FAILED)
+            )

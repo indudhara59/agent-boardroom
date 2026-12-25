@@ -12,6 +12,7 @@ from app.api.deps import is_access_code_valid
 from app.config import Settings
 from app.meeting.events import (
     DiscussionInfo,
+    DocumentInfo,
     Join,
     MeetingInfo,
     MessageInfo,
@@ -97,6 +98,7 @@ async def _attend(
     room = hub.join(meeting_id, connection)
     forwarding: asyncio.Task[None] | None = None
     try:
+        room.use_time_zone(join.time_zone)
         await room.restore()
         messages = await hub.store.recent_messages(meeting_id)
         meeting = await hub.store.get_meeting(meeting_id)
@@ -109,6 +111,10 @@ async def _attend(
                     for discussion in await hub.store.discussions(meeting_id)
                 ],
                 tasks=[TaskInfo.model_validate(task) for task in await hub.store.tasks(meeting_id)],
+                documents=[
+                    DocumentInfo.model_validate(document)
+                    for document in await hub.store.documents(meeting_id)
+                ],
                 thinking=room.thinking,
             )
         )
