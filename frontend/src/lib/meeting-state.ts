@@ -1,5 +1,6 @@
 import type { Meeting } from "./api";
 import type { Discussion } from "./discussion";
+import type { WrittenDocument } from "./documents";
 import type { Task } from "./tasks";
 
 export type Message = {
@@ -23,12 +24,14 @@ export type ServerEvent =
       messages: Message[];
       discussions: Discussion[];
       tasks: Task[];
+      documents: WrittenDocument[];
       thinking: string[];
     }
   | { type: "message"; message: Message }
   | { type: "thinking"; agent_ids: string[] }
   | { type: "discussion"; discussion: Discussion }
   | { type: "task"; task: Task }
+  | { type: "document"; document: WrittenDocument }
   | { type: "ended" }
   | {
       type: "problem";
@@ -57,6 +60,7 @@ export type MeetingState = {
   messages: Message[];
   discussions: Discussion[];
   tasks: Task[];
+  documents: WrittenDocument[];
   pending: PendingMessage[];
   thinking: string[];
   problem: Problem | null;
@@ -73,6 +77,7 @@ export const initialMeetingState: MeetingState = {
   messages: [],
   discussions: [],
   tasks: [],
+  documents: [],
   pending: [],
   thinking: [],
   problem: null,
@@ -102,6 +107,7 @@ export function meetingReducer(
         meeting: action.meeting,
         discussions: action.discussions,
         tasks: action.tasks,
+        documents: action.documents,
         thinking: action.thinking,
       };
     case "message":
@@ -115,6 +121,11 @@ export function meetingReducer(
       };
     case "task":
       return { ...state, tasks: replaceById(state.tasks, action.task) };
+    case "document":
+      return {
+        ...state,
+        documents: replaceById(state.documents, action.document),
+      };
     case "ended":
       return {
         ...state,

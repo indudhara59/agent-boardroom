@@ -1,3 +1,5 @@
+import type { FileFormat } from "./documents";
+
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 ).replace(/\/+$/, "");
@@ -47,11 +49,11 @@ export async function fetchReadiness(signal?: AbortSignal): Promise<Readiness> {
   return (await response.json()) as Readiness;
 }
 
-async function request<T>(
+async function send(
   path: string,
   accessCode: string | null,
   init: RequestInit = {},
-): Promise<T> {
+): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessCode) headers.set("X-Access-Code", accessCode);
   const response = await fetch(`${API_URL}${path}`, {
@@ -60,6 +62,15 @@ async function request<T>(
     cache: "no-store",
   });
   if (!response.ok) throw new ApiError(response.status);
+  return response;
+}
+
+async function request<T>(
+  path: string,
+  accessCode: string | null,
+  init?: RequestInit,
+): Promise<T> {
+  const response = await send(path, accessCode, init);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
@@ -90,6 +101,15 @@ export function listMemories(accessCode: string | null) {
 
 export function deleteMemory(id: number, accessCode: string | null) {
   return request<void>(`/api/memories/${id}`, accessCode, { method: "DELETE" });
+}
+
+export async function downloadDocument(
+  id: number,
+  format: FileFormat,
+  accessCode: string | null,
+) {
+  const response = await send(`/api/documents/${id}/${format}`, accessCode);
+  return response.blob();
 }
 
 export function liveMeetingUrl(id: string) {
