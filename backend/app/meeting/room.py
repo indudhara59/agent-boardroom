@@ -17,6 +17,7 @@ from app.meeting.events import (
     Decide,
     DiscussionChanged,
     DiscussionInfo,
+    Listening,
     MeetingEnded,
     MessageAdded,
     MessageInfo,
@@ -34,6 +35,9 @@ from app.team import LEAD_ID, PROJECT_MANAGER
 log = structlog.get_logger()
 
 DATABASE_ERRORS = (SQLAlchemyError, OSError)
+
+# If a browser never reports that it played an answer, the meeting goes on after this time.
+MAX_PLAYBACK_SECONDS = 90.0
 
 
 class Listener(Protocol):
@@ -55,6 +59,9 @@ class MeetingRoom:
         self._answered_up_to: int | None = None
         # The discussion that is running or paused, if any.
         self._discussion: Discussion | None = None
+        # Browsers that read answers aloud, with the last message each has played.
+        self._heard_up_to: dict[Listener, int] = {}
+        self._playback_changed = asyncio.Event()
         self._restore_lock = asyncio.Lock()
         self._is_restored = False
         self.thinking: list[str] = []
@@ -68,6 +75,8 @@ class MeetingRoom:
 
     def leave(self, listener: Listener) -> None:
         self._listeners.discard(listener)
+        self._heard_up_to.pop(listener, None)
+        self._playback_changed.set()
 
     async def restore(self) -> None:
         """Pick up an unfinished discussion from before a restart. It waits for the lead."""
@@ -90,6 +99,8 @@ class MeetingRoom:
                     await self._control_discussion(event)
                 case Decide():
                     await self._decide(event)
+                case Listening():
+                    self._update_listening(listener, event)
         except DATABASE_ERRORS as error:
             log.error("event_not_saved", event_type=event.type, error=type(error).__name__)
             listener.send(Problem(code="not_saved"))
@@ -128,6 +139,7 @@ class MeetingRoom:
         # Messages that arrive while someone speaks share the next round.
         self._reply_needed = True
         self._discuss_requested = self._discuss_requested or event.discuss
+        self._playback_changed.set()
         self._start_working()
 
     async def _control_discussion(self, event: ControlDiscussion) -> None:
@@ -151,6 +163,13 @@ class MeetingRoom:
             self._answered_up_to = message.id
         self._broadcast(_message_added(message))
         self._broadcast(_discussion_changed(discussion))
+
+    def _update_listening(self, listener: Listener, event: Listening) -> None:
+        if event.heard_up_to is None:
+            self._heard_up_to.pop(listener, None)
+        else:
+            self._heard_up_to[listener] = event.heard_up_to
+        self._playback_changed.set()
 
     # What the team does
 
@@ -216,6 +235,8 @@ class MeetingRoom:
             history = await self._store.recent_messages(self._meeting_id)
             memories = await self._store.memories_for(agent.id)
             text = await self._responder.speak(agent, meeting, history, memories)
+            if self._is_cut_off():
+                return
             added = await self._store.add_message(self._meeting_id, agent.id, text)
             if added is None:
                 return
@@ -223,6 +244,7 @@ class MeetingRoom:
             # Only now, because a quick second message can end a round before anyone spoke.
             self._answered_up_to = newest_id
             current_round.react_to(agent, text)
+            await self._wait_until_heard(added[0])
 
     async def _start_discussion(self, topic: str, first_message_id: int) -> None:
         if self._discussion is not None:
@@ -250,7 +272,7 @@ class MeetingRoom:
         text = await self._responder.speak(
             turn.speaker, meeting, history, memories, turn.task(discussion.topic)
         )
-        if not self._is_current(discussion):
+        if self._is_cut_off() or not self._is_current(discussion):
             return
         added = await self._store.add_message(
             self._meeting_id, turn.speaker.id, text, phase=turn.phase.id
@@ -260,6 +282,7 @@ class MeetingRoom:
             return
         self._broadcast(_message_added(added[0]))
         await self._change_discussion(discussion, next_turn=discussion.next_turn + 1)
+        await self._wait_until_heard(added[0])
 
     async def _finish_discussion(self, meeting: Meeting, discussion: Discussion) -> None:
         self._set_thinking([PROJECT_MANAGER.id])
@@ -285,6 +308,24 @@ class MeetingRoom:
             outcome=outcome.model_dump(),
             outcome_message_id=added[0].id,
         )
+
+    def _is_cut_off(self) -> bool:
+        """In a spoken meeting, an answer is dropped if the lead spoke before it was said."""
+        return self._reply_needed and bool(self._heard_up_to)
+
+    async def _wait_until_heard(self, message: Message) -> None:
+        """In a spoken meeting, wait for the voice to finish or for the lead to cut in."""
+        if self._heard_up_to:
+            self._set_thinking([])
+        try:
+            async with asyncio.timeout(MAX_PLAYBACK_SECONDS):
+                while not self._reply_needed and any(
+                    heard < message.id for heard in self._heard_up_to.values()
+                ):
+                    self._playback_changed.clear()
+                    await self._playback_changed.wait()
+        except TimeoutError:
+            log.warning("playback_not_reported", message_id=message.id)
 
     def _is_current(self, discussion: Discussion) -> bool:
         """False once the lead has stopped it while an agent was still thinking."""

@@ -15,11 +15,14 @@ const CLOSE_ACCESS_DENIED = 4401;
 const CLOSE_NOT_FOUND = 4404;
 const MAX_RETRY_DELAY_MS = 10_000;
 
+type EventListener = (event: ServerEvent) => void;
+
 export function useMeeting(meetingId: string) {
   const [state, dispatch] = useReducer(meetingReducer, initialMeetingState);
   const [attempt, setAttempt] = useState(0);
   const socketRef = useRef<WebSocket | null>(null);
   const pendingRef = useRef<PendingMessage[]>([]);
+  const [subscribers] = useState(() => new Set<EventListener>());
 
   useEffect(() => {
     pendingRef.current = state.pending;
@@ -52,6 +55,7 @@ export function useMeeting(meetingId: string) {
             pendingRef.current.forEach((item) => sendMessage(socket, item));
           }
         }
+        subscribers.forEach((listener) => listener(event));
       };
       socket.onclose = ({ code }) => {
         if (isStopped) return;
@@ -78,7 +82,22 @@ export function useMeeting(meetingId: string) {
       socketRef.current = null;
       current?.close();
     };
-  }, [meetingId, attempt]);
+  }, [meetingId, attempt, subscribers]);
+
+  /** For everything that has to react to each single event. */
+  const subscribe = useCallback(
+    (listener: EventListener) => {
+      subscribers.add(listener);
+      return () => {
+        subscribers.delete(listener);
+      };
+    },
+    [subscribers],
+  );
+
+  const reportHeard = useCallback((messageId: number | null) => {
+    send(socketRef.current, { type: "listening", heard_up_to: messageId });
+  }, []);
 
   const say = useCallback((text: string, discuss = false) => {
     const pending = { clientId: crypto.randomUUID(), text, discuss };
@@ -109,7 +128,16 @@ export function useMeeting(meetingId: string) {
     setAttempt((value) => value + 1);
   }, []);
 
-  return { state, say, stopDiscussion, continueDiscussion, decide, reconnect };
+  return {
+    state,
+    subscribe,
+    say,
+    reportHeard,
+    stopDiscussion,
+    continueDiscussion,
+    decide,
+    reconnect,
+  };
 }
 
 function sendMessage(
@@ -120,5 +148,5 @@ function sendMessage(
 }
 
 function send(socket: WebSocket | null, event: object) {
-  socket?.send(JSON.stringify(event));
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event));
 }

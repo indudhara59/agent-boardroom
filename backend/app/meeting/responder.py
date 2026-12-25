@@ -14,7 +14,7 @@ from app.meeting.prompts import (
     speaker_messages,
     summary_messages,
 )
-from app.meeting.turns import addressed_agents, parse_speakers, unanswered_text
+from app.meeting.turns import addressed_agents, parse_speakers, unanswered_texts
 from app.models import Meeting, Memory, Message
 from app.team import PROJECT_MANAGER, Agent
 
@@ -41,12 +41,16 @@ class Responder:
         discuss: bool = False,
     ) -> Plan:
         """Decides how the team reacts. Clear requests are recognised without a model call."""
-        text = unanswered_text(history, answered_up_to)
-        if discuss or is_discussion_request(text):
-            return Plan(topic=topic_from(text, meeting.title))
-        addressed = addressed_agents(text)
-        if addressed:
-            return Plan(speakers=addressed)
+        texts = unanswered_texts(history, answered_up_to)
+        if discuss and texts:
+            return Plan(topic=topic_from(texts[0], meeting.title))
+        # The newest request counts, so the lead can correct a name or a topic.
+        for text in texts:
+            if is_discussion_request(text):
+                return Plan(topic=topic_from(text, meeting.title))
+            addressed = addressed_agents(text)
+            if addressed:
+                return Plan(speakers=addressed)
 
         result = await self._llm_router.complete(
             ChatRequest(
@@ -58,7 +62,7 @@ class Responder:
             )
         )
         if "discussion" in result.text.lower():
-            return Plan(topic=topic_from(text or meeting.title, meeting.title))
+            return Plan(topic=topic_from(texts[0] if texts else "", meeting.title))
         speakers = parse_speakers(result.text)
         if not speakers:
             log.warning("no_speaker_chosen", model=result.model)
