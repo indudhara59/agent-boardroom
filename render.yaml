@@ -1,0 +1,28 @@
+# Backend on Render's free plan. See docs/DEPLOYMENT.md.
+services:
+  - type: web
+    name: agent-boardroom-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: backend
+    autoDeployTrigger: checksPass
+    # Does not touch the database, so the checks do not keep it awake.
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      # Render asks for these values once. They are never part of the repository.
+      - key: DATABASE_URL
+        sync: false
+      - key: ACCESS_CODE
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
