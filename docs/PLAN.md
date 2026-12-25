@@ -21,6 +21,8 @@ than the free tiers allow.
   agent voices, so there is no cost per minute.
 - **Access code for live meetings.** It protects the free model quota. Visitors
   without a code see a recorded session.
+- **Tavily for web search.** Its free quota needs no credit card, and its results work
+  with every model.
 
 ## Stages
 
