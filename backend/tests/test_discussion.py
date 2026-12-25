@@ -151,7 +151,7 @@ def test_button_and_model_can_start_a_discussion(browser: TestClient, model: Tea
                 "type": "say",
                 "client_id": "7b0c4a58-3a0f-4f4e-9b43-2d5c3f0a1e11",
                 "text": "Leo's idea of a map",
-                "discuss": True,
+                "mode": "discuss",
             }
         )
         assert follow(socket)[1]["topic"] == "Leo's idea of a map"

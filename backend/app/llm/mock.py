@@ -5,6 +5,17 @@ from app.llm.types import ChatRequest, ChatResult, TokenUsage
 ANSWERS = {
     "choose_speakers": "researcher, developer",
     "remember": "none",
+    "plan_work": """{
+        "announcement": "[mock answer] Jonas and Leo will take care of it.",
+        "tasks": [
+            {"agent": "researcher", "title": "[mock] Find facts", "instructions": "Find facts"},
+            {"agent": "developer", "title": "[mock] Estimate", "instructions": "Estimate"}
+        ]
+    }""",
+    "work": """SUMMARY: [mock answer] I am done, but only with a placeholder.
+
+## Result
+- Add an API key to get real work.""",
     "summarise": """{
         "how": ["[mock] How the team would do it"],
         "drawbacks": ["[mock] A drawback"],

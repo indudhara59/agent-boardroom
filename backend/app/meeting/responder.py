@@ -1,5 +1,6 @@
 """Asks the models who should speak and what they say."""
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -15,7 +16,8 @@ from app.meeting.prompts import (
     summary_messages,
 )
 from app.meeting.turns import addressed_agents, parse_speakers, unanswered_texts
-from app.models import Meeting, Memory, Message
+from app.meeting.work import WorkRequest, work_request
+from app.models import Meeting, Memory, Message, Task
 from app.team import PROJECT_MANAGER, Agent
 
 log = structlog.get_logger()
@@ -23,10 +25,11 @@ log = structlog.get_logger()
 
 @dataclass(frozen=True, slots=True)
 class Plan:
-    """Either a round of answers or, if there is a topic, a structured discussion."""
+    """A round of answers, a structured discussion of a topic, or work to be done."""
 
     speakers: Sequence[Agent] = ()
     topic: str | None = None
+    work: WorkRequest | None = None
 
 
 class Responder:
@@ -38,17 +41,24 @@ class Responder:
         meeting: Meeting,
         history: Sequence[Message],
         answered_up_to: int | None = None,
-        discuss: bool = False,
+        mode: str = "talk",
     ) -> Plan:
         """Decides how the team reacts. Clear requests are recognised without a model call."""
         texts = unanswered_texts(history, answered_up_to)
-        if discuss and texts:
+        if mode == "discuss" and texts:
             return Plan(topic=topic_from(texts[0], meeting.title))
+        if mode == "task" and texts:
+            addressed = addressed_agents(texts[0])
+            return Plan(work=WorkRequest(texts[0], addressed if len(addressed) <= 2 else ()))
         # The newest request counts, so the lead can correct a name or a topic.
-        for text in texts:
+        for index, text in enumerate(texts):
             if is_discussion_request(text):
                 return Plan(topic=topic_from(text, meeting.title))
             addressed = addressed_agents(text)
+            work = work_request(text, addressed)
+            # Work is only started by the very last message, so "wait, no" still stops it.
+            if work is not None and index == 0:
+                return Plan(work=work)
             if addressed:
                 return Plan(speakers=addressed)
 
@@ -63,6 +73,8 @@ class Responder:
         )
         if "discussion" in result.text.lower():
             return Plan(topic=topic_from(texts[0] if texts else "", meeting.title))
+        if re.search(r"\btask\b", result.text, re.IGNORECASE) and texts:
+            return Plan(work=WorkRequest(texts[0]))
         speakers = parse_speakers(result.text)
         if not speakers:
             log.warning("no_speaker_chosen", model=result.model)
@@ -75,10 +87,11 @@ class Responder:
         history: Sequence[Message],
         memories: Sequence[Memory],
         task: str = "",
+        work: Sequence[Task] = (),
     ) -> str:
         result = await self._llm_router.complete(
             ChatRequest(
-                messages=speaker_messages(agent, meeting.title, history, memories, task),
+                messages=speaker_messages(agent, meeting.title, history, memories, task, work),
                 purpose="discuss" if task else "speak",
                 meeting_id=meeting.id,
                 temperature=0.8,

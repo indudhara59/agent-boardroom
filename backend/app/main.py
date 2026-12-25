@@ -18,6 +18,8 @@ from app.meeting.hub import MeetingHub
 from app.meeting.memory import MemoryKeeper
 from app.meeting.responder import Responder
 from app.meeting.store import MeetingStore
+from app.meeting.worker import TaskWorker
+from app.search import TavilySearch
 from app.usage import UsageRecorder
 
 log = structlog.get_logger()
@@ -37,7 +39,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.session_factory = session_factory
                 llm_router = LlmRouter(models, on_attempt=UsageRecorder(session_factory))
                 store = MeetingStore(session_factory)
-                hub = MeetingHub(store, Responder(llm_router))
+                key = settings.tavily_api_key
+                web_search = TavilySearch(key.get_secret_value(), http_client) if key else None
+                hub = MeetingHub(store, Responder(llm_router), TaskWorker(llm_router, web_search))
                 memory_keeper = MemoryKeeper(store, llm_router)
                 app.state.llm_router = llm_router
                 app.state.hub = hub

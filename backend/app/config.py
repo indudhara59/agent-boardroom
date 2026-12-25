@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     llm_chain: str = "gemini:gemini-3.8-flash,gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b"
     gemini_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
+    # Lets the team search the web. Without it, agents say that nothing was checked online.
+    tavily_api_key: SecretStr | None = None
+
     llm_timeout_seconds: float = Field(default=30.0, gt=0)
 
     @property

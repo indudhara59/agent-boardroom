@@ -66,6 +66,8 @@ class Message(Base):
     content: Mapped[str] = mapped_column(Text)
     # Set for contributions to a structured discussion.
     phase: Mapped[str | None] = mapped_column(String(20))
+    # Set when an agent reports a finished task.
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"))
     # Chosen by the browser, so a message that is sent again after a
     # connection loss is stored only once.
     client_id: Mapped[uuid.UUID | None]
@@ -106,6 +108,41 @@ class Discussion(Base):
     outcome: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     decision: Mapped[str | None] = mapped_column(String(20))
     decision_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TaskStatus(StrEnum):
+    WAITING = "waiting"
+    WORKING = "working"
+    DONE = "done"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class Task(Base):
+    """A piece of work that an agent does in the background."""
+
+    __tablename__ = "tasks"
+    __table_args__ = (
+        CheckConstraint(
+            "status in ('waiting', 'working', 'done', 'failed', 'cancelled')", name="status_valid"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    meeting_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    agent_id: Mapped[str] = mapped_column(String(50))
+    title: Mapped[str] = mapped_column(Text)
+    instructions: Mapped[str] = mapped_column(Text)
+    searches: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    status: Mapped[str] = mapped_column(String(20), default=TaskStatus.WAITING)
+    # What the agent says in the meeting, and the full written result.
+    spoken: Mapped[str | None] = mapped_column(Text)
+    result: Mapped[str | None] = mapped_column(Text)
+    # Title and address of every web page that the result refers to.
+    sources: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

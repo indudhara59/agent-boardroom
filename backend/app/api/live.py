@@ -17,6 +17,7 @@ from app.meeting.events import (
     MessageInfo,
     Problem,
     ServerEvent,
+    TaskInfo,
     Welcome,
     client_event_adapter,
 )
@@ -107,6 +108,7 @@ async def _attend(
                     DiscussionInfo.model_validate(discussion)
                     for discussion in await hub.store.discussions(meeting_id)
                 ],
+                tasks=[TaskInfo.model_validate(task) for task in await hub.store.tasks(meeting_id)],
                 thinking=room.thinking,
             )
         )

@@ -29,8 +29,8 @@ class Say(BaseModel):
     type: Literal["say"]
     client_id: uuid.UUID
     text: MessageText
-    # Asks for a structured discussion about the text instead of a short answer.
-    discuss: bool = False
+    # "discuss" asks for a structured discussion and "task" for work in the background.
+    mode: Literal["talk", "discuss", "task"] = "talk"
 
 
 class ControlDiscussion(BaseModel):
@@ -45,6 +45,15 @@ class Decide(BaseModel):
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
 
 
+class RetryTasks(BaseModel):
+    type: Literal["retry_tasks"]
+
+
+class CancelTask(BaseModel):
+    type: Literal["cancel_task"]
+    task_id: int
+
+
 class Listening(BaseModel):
     """Sent by browsers that read answers aloud, so nobody speaks over someone else."""
 
@@ -53,7 +62,10 @@ class Listening(BaseModel):
     heard_up_to: int | None
 
 
-ClientEvent = Annotated[Say | ControlDiscussion | Decide | Listening, Field(discriminator="type")]
+ClientEvent = Annotated[
+    Say | ControlDiscussion | Decide | RetryTasks | CancelTask | Listening,
+    Field(discriminator="type"),
+]
 client_event_adapter: TypeAdapter[ClientEvent] = TypeAdapter(ClientEvent)
 
 
@@ -77,6 +89,7 @@ class MessageInfo(BaseModel):
     sender: str
     content: str
     phase: str | None
+    task_id: int | None
     client_id: uuid.UUID | None
     created_at: datetime
 
@@ -96,11 +109,29 @@ class DiscussionInfo(BaseModel):
     decision_note: str | None
 
 
+class Source(BaseModel):
+    title: str
+    url: str
+
+
+class TaskInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    agent_id: str
+    title: str
+    instructions: str
+    status: Literal["waiting", "working", "done", "failed", "cancelled"]
+    result: str | None
+    sources: list[Source]
+
+
 class Welcome(BaseModel):
     type: Literal["welcome"] = "welcome"
     meeting: MeetingInfo
     messages: list[MessageInfo]
     discussions: list[DiscussionInfo]
+    tasks: list[TaskInfo]
     thinking: list[str]
 
 
@@ -121,6 +152,11 @@ class DiscussionChanged(BaseModel):
     discussion: DiscussionInfo
 
 
+class TaskChanged(BaseModel):
+    type: Literal["task"] = "task"
+    task: TaskInfo
+
+
 class MeetingEnded(BaseModel):
     type: Literal["ended"] = "ended"
 
@@ -131,4 +167,12 @@ class Problem(BaseModel):
     retry_after_seconds: int | None = None
 
 
-ServerEvent = Welcome | MessageAdded | ThinkingChanged | DiscussionChanged | MeetingEnded | Problem
+ServerEvent = (
+    Welcome
+    | MessageAdded
+    | ThinkingChanged
+    | DiscussionChanged
+    | TaskChanged
+    | MeetingEnded
+    | Problem
+)

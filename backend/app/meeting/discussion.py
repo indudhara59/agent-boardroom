@@ -1,12 +1,12 @@
 """The plan of a structured discussion, how one is started, and how its result is read."""
 
-import json
 import re
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field, StringConstraints, ValidationError
 
+from app.meeting.work import extract_json
 from app.team import ARCHITECT, DEVELOPER, PRODUCT_ANALYST, QA_SECURITY, RESEARCHER, Agent
 
 MAX_TOPIC_LENGTH = 300
@@ -116,10 +116,7 @@ class Outcome(BaseModel):
 
 def parse_outcome(answer: str) -> Outcome | None:
     """Read the JSON object from a model answer that may have text or a code fence around it."""
-    start, end = answer.find("{"), answer.rfind("}")
-    if start == -1 or end < start:
-        return None
     try:
-        return Outcome.model_validate(json.loads(answer[start : end + 1]))
-    except (json.JSONDecodeError, ValidationError):
+        return Outcome.model_validate(extract_json(answer))
+    except ValidationError:
         return None
