@@ -21,7 +21,8 @@ export function DocumentList({
 }: {
   documents: WrittenDocument[];
   isLive: boolean;
-  onWrite: (kind: DocumentKind) => void;
+  /** Without it, documents can only be read, as in a recording. */
+  onWrite?: (kind: DocumentKind) => void;
   onRetry: (id: number) => void;
 }) {
   const [openId, setOpenId] = useState<number | null>(null);
@@ -29,23 +30,31 @@ export function DocumentList({
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4">
-      <p className="text-sm text-muted">
-        Maya writes it from the conversation, your decisions and the results of
-        the tasks.
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {DOCUMENT_KINDS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => onWrite(id)}
-            disabled={!isLive || writing.some(({ kind }) => kind === id)}
-            className="button-quiet button-small"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {onWrite ? (
+        <>
+          <p className="text-sm text-muted">
+            Maya writes it from the conversation, your decisions and the results
+            of the tasks.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {DOCUMENT_KINDS.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onWrite(id)}
+                disabled={!isLive || writing.some(({ kind }) => kind === id)}
+                className="button-quiet button-small"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        documents.length === 0 && (
+          <p className="text-center text-muted">No documents yet</p>
+        )
+      )}
       <ul className="mt-5 divide-y divide-line">
         {documents.toReversed().map((document) => (
           <li key={document.id} className="py-4">
@@ -53,6 +62,7 @@ export function DocumentList({
               document={document}
               isOpen={document.id === openId}
               isLive={isLive}
+              canDownload={onWrite !== undefined}
               onToggle={() =>
                 setOpenId(document.id === openId ? null : document.id)
               }
@@ -69,12 +79,14 @@ function DocumentEntry({
   document,
   isOpen,
   isLive,
+  canDownload,
   onToggle,
   onRetry,
 }: {
   document: WrittenDocument;
   isOpen: boolean;
   isLive: boolean;
+  canDownload: boolean;
   onToggle: () => void;
   onRetry: () => void;
 }) {
@@ -108,7 +120,12 @@ function DocumentEntry({
     <article>
       <h3 className="font-medium wrap-anywhere">{document.title}</h3>
       <p className="mt-0.5 text-sm text-muted">{label}</p>
-      <Actions document={document} isOpen={isOpen} onToggle={onToggle} />
+      <Actions
+        document={document}
+        isOpen={isOpen}
+        canDownload={canDownload}
+        onToggle={onToggle}
+      />
       {isOpen && (
         <div className="mt-4 flex flex-col gap-4">
           <div className="text-sm text-muted">
@@ -129,10 +146,12 @@ function DocumentEntry({
 function Actions({
   document,
   isOpen,
+  canDownload,
   onToggle,
 }: {
   document: WrittenDocument;
   isOpen: boolean;
+  canDownload: boolean;
   onToggle: () => void;
 }) {
   const [isLoading, setIsLoading] = useState(false);
@@ -168,7 +187,7 @@ function Actions({
         >
           {isOpen ? "Close" : "Read"}
         </button>
-        {FILE_FORMATS.map(({ id, label }) => (
+        {(canDownload ? FILE_FORMATS : []).map(({ id, label }) => (
           <button
             key={id}
             type="button"

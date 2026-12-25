@@ -40,7 +40,12 @@ export type ServerEvent =
     };
 
 export type Connection =
-  "connecting" | "live" | "reconnecting" | "access_denied" | "not_found";
+  | "connecting"
+  | "live"
+  | "reconnecting"
+  | "access_denied"
+  | "not_found"
+  | "replay"; // "replay" is a recording and not a live meeting
 
 /** Sent by this browser, but not yet confirmed by the server. */
 /** Whether the lead just talks, wants a discussion or gives the team work. */

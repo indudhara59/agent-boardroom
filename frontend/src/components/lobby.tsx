@@ -8,8 +8,15 @@ import { ApiError, createMeeting, listMeetings, type Meeting } from "@/lib/api";
 import { useReadiness } from "@/lib/use-readiness";
 import { ServiceStatus } from "./service-status";
 import { TeamMemory } from "./team-memory";
+import { UsageToday } from "./usage-today";
 
-export function Lobby({ children }: { children: React.ReactNode }) {
+export function Lobby({
+  hasDemo,
+  children,
+}: {
+  hasDemo: boolean;
+  children: React.ReactNode;
+}) {
   const router = useRouter();
   const { readiness, isWaking } = useReadiness();
   const [recent, setRecent] = useState<Meeting[]>([]);
@@ -92,6 +99,18 @@ export function Lobby({ children }: { children: React.ReactNode }) {
         )}
       </form>
 
+      {hasDemo && (
+        <p className="-mt-8 text-muted">
+          No access code?{" "}
+          <Link
+            href="/demo"
+            className="text-paper underline underline-offset-4 hover:text-signal"
+          >
+            Watch a recorded meeting
+          </Link>
+        </p>
+      )}
+
       {recent.length > 0 && (
         <section aria-labelledby="recent-heading">
           <h2 id="recent-heading" className="text-xl font-semibold">
@@ -122,6 +141,8 @@ export function Lobby({ children }: { children: React.ReactNode }) {
       {isReady && <TeamMemory />}
 
       {children}
+
+      {isReady && <UsageToday />}
 
       <ServiceStatus readiness={readiness} isWaking={isWaking} />
     </>

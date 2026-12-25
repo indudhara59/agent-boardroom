@@ -27,6 +27,13 @@ export type Memory = {
   content: string;
 };
 
+export type ModelUsage = {
+  provider: string;
+  model: string;
+  requests: number;
+  failed_requests: number;
+};
+
 export class ApiError extends Error {
   constructor(readonly status: number) {
     super(`Request failed: HTTP ${status}`);
@@ -97,6 +104,10 @@ export function endMeeting(id: string, accessCode: string | null) {
 
 export function listMemories(accessCode: string | null) {
   return request<Memory[]>("/api/memories", accessCode);
+}
+
+export function fetchUsageToday(accessCode: string | null) {
+  return request<{ models: ModelUsage[] }>("/api/usage/today", accessCode);
 }
 
 export function deleteMemory(id: number, accessCode: string | null) {
