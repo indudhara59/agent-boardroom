@@ -8,6 +8,7 @@ import {
   initialMeetingState,
   meetingReducer,
   type PendingMessage,
+  type SayMode,
   type ServerEvent,
 } from "./meeting-state";
 
@@ -99,8 +100,8 @@ export function useMeeting(meetingId: string) {
     send(socketRef.current, { type: "listening", heard_up_to: messageId });
   }, []);
 
-  const say = useCallback((text: string, discuss = false) => {
-    const pending = { clientId: crypto.randomUUID(), text, discuss };
+  const say = useCallback((text: string, mode: SayMode = "talk") => {
+    const pending = { clientId: crypto.randomUUID(), text, mode };
     dispatch({ type: "say", pending });
     if (socketRef.current) sendMessage(socketRef.current, pending);
   }, []);
@@ -122,6 +123,14 @@ export function useMeeting(meetingId: string) {
     });
   }, []);
 
+  const cancelTask = useCallback((id: number) => {
+    send(socketRef.current, { type: "cancel_task", task_id: id });
+  }, []);
+
+  const retryTasks = useCallback(() => {
+    send(socketRef.current, { type: "retry_tasks" });
+  }, []);
+
   /** Tries again, for example after an access code was entered. */
   const reconnect = useCallback(() => {
     dispatch({ type: "connection", connection: "connecting" });
@@ -136,15 +145,17 @@ export function useMeeting(meetingId: string) {
     stopDiscussion,
     continueDiscussion,
     decide,
+    cancelTask,
+    retryTasks,
     reconnect,
   };
 }
 
 function sendMessage(
   socket: WebSocket,
-  { clientId, text, discuss }: PendingMessage,
+  { clientId, text, mode }: PendingMessage,
 ) {
-  send(socket, { type: "say", client_id: clientId, text, discuss });
+  send(socket, { type: "say", client_id: clientId, text, mode });
 }
 
 function send(socket: WebSocket | null, event: object) {

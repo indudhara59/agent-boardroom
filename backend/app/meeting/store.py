@@ -8,7 +8,17 @@ from typing import Any, Literal
 from sqlalchemy import or_, select, update
 
 from app.db import SessionFactory
-from app.models import Discussion, DiscussionStatus, Meeting, MeetingStatus, Memory, Message
+from app.meeting.work import PlannedTask
+from app.models import (
+    Discussion,
+    DiscussionStatus,
+    Meeting,
+    MeetingStatus,
+    Memory,
+    Message,
+    Task,
+    TaskStatus,
+)
 from app.team import LEAD_ID
 
 UNFINISHED = (DiscussionStatus.RUNNING, DiscussionStatus.PAUSED)
@@ -45,6 +55,7 @@ class MeetingStore:
         content: str,
         client_id: uuid.UUID | None = None,
         phase: str | None = None,
+        task_id: int | None = None,
     ) -> tuple[Message, bool] | None:
         """Returns the message and whether it is new, or None if the meeting has ended."""
         async with self._session_factory.begin() as session:
@@ -69,6 +80,7 @@ class MeetingStore:
                 content=content,
                 client_id=client_id,
                 phase=phase,
+                task_id=task_id,
             )
             session.add(message)
             await session.flush()
@@ -180,3 +192,90 @@ class MeetingStore:
             await session.flush()
             await session.refresh(message)
             return discussion, message
+
+    async def tasks(self, meeting_id: uuid.UUID) -> list[Task]:
+        async with self._session_factory() as session:
+            return list(
+                await session.scalars(
+                    select(Task).where(Task.meeting_id == meeting_id).order_by(Task.id)
+                )
+            )
+
+    async def add_tasks(self, meeting_id: uuid.UUID, planned: Sequence[PlannedTask]) -> list[Task]:
+        """Returns nothing if the meeting has ended."""
+        async with self._session_factory.begin() as session:
+            meeting = await session.get(Meeting, meeting_id, with_for_update=True)
+            if meeting is None or meeting.status == MeetingStatus.ENDED:
+                return []
+            tasks = [
+                Task(
+                    meeting_id=meeting_id,
+                    agent_id=task.agent,
+                    title=task.title,
+                    instructions=task.instructions,
+                    searches=task.searches,
+                )
+                for task in planned
+            ]
+            for task in tasks:
+                session.add(task)
+                # One by one, so the ids keep the planned order.
+                await session.flush()
+                await session.refresh(task)
+            return tasks
+
+    async def claim_task(self, meeting_id: uuid.UUID) -> Task | None:
+        """Mark the next waiting task as being worked on."""
+        async with self._session_factory.begin() as session:
+            next_id = (
+                select(Task.id)
+                .where(Task.meeting_id == meeting_id, Task.status == TaskStatus.WAITING)
+                .order_by(Task.id)
+                .limit(1)
+                .scalar_subquery()
+            )
+            task: Task | None = await session.scalar(
+                update(Task)
+                .where(Task.id == next_id, Task.status == TaskStatus.WAITING)
+                .values(status=TaskStatus.WORKING)
+                .returning(Task)
+            )
+            return task
+
+    async def update_task(
+        self,
+        meeting_id: uuid.UUID,
+        task_id: int,
+        allowed: Sequence[TaskStatus],
+        **values: Any,
+    ) -> Task | None:
+        """Change a task that has one of the allowed states. Returns None otherwise."""
+        async with self._session_factory.begin() as session:
+            task: Task | None = await session.scalar(
+                update(Task)
+                .where(Task.id == task_id, Task.meeting_id == meeting_id, Task.status.in_(allowed))
+                .values(**values)
+                .returning(Task)
+            )
+            return task
+
+    async def retry_failed_tasks(self, meeting_id: uuid.UUID) -> list[Task]:
+        return await self._move_tasks(meeting_id, (TaskStatus.FAILED,), TaskStatus.WAITING)
+
+    async def fail_unfinished_tasks(self, meeting_id: uuid.UUID) -> list[Task]:
+        """After a restart nobody works on them any more, so the lead can retry them."""
+        return await self._move_tasks(
+            meeting_id, (TaskStatus.WAITING, TaskStatus.WORKING), TaskStatus.FAILED
+        )
+
+    async def _move_tasks(
+        self, meeting_id: uuid.UUID, old: Sequence[TaskStatus], new: TaskStatus
+    ) -> list[Task]:
+        async with self._session_factory.begin() as session:
+            moved = await session.scalars(
+                update(Task)
+                .where(Task.meeting_id == meeting_id, Task.status.in_(old))
+                .values(status=new)
+                .returning(Task)
+            )
+            return sorted(moved, key=lambda task: task.id)

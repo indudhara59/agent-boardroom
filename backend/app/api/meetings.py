@@ -10,7 +10,14 @@ from sqlalchemy import select, update
 
 from app.api.deps import HubDep, MemoryKeeperDep, SessionDep, require_access_code
 from app.meeting.store import UNFINISHED
-from app.models import Discussion, DiscussionStatus, Meeting, MeetingStatus
+from app.models import (
+    Discussion,
+    DiscussionStatus,
+    Meeting,
+    MeetingStatus,
+    Task,
+    TaskStatus,
+)
 
 router = APIRouter(
     prefix="/api/meetings", tags=["meetings"], dependencies=[Depends(require_access_code)]
@@ -75,6 +82,14 @@ async def end_meeting(
             update(Discussion)
             .where(Discussion.meeting_id == meeting_id, Discussion.status.in_(UNFINISHED))
             .values(status=DiscussionStatus.STOPPED)
+        )
+        await session.execute(
+            update(Task)
+            .where(
+                Task.meeting_id == meeting_id,
+                Task.status.in_((TaskStatus.WAITING, TaskStatus.WORKING, TaskStatus.FAILED)),
+            )
+            .values(status=TaskStatus.CANCELLED)
         )
         await session.commit()
         hub.end(meeting_id)

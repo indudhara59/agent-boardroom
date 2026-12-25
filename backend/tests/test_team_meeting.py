@@ -29,18 +29,30 @@ class TeamModel:
         self.lines: dict[str, str] = {}
         self.notes = "none"
         self.outcome = "{}"
+        self.plan = "{}"
+        self.work = "SUMMARY: Done."
+        self.failing: set[str] = set()
+        self.on_next_plan: Callable[[], object] | None = None
         self.is_down = False
         self.on_next_choice: Callable[[], object] | None = None
         self.on_next_speech: Callable[[], object] | None = None
 
     async def complete(self, request: ChatRequest) -> ChatResult:
         self.requests.append(request)
-        if self.is_down:
+        if self.is_down or request.purpose in self.failing:
             raise ProviderUnavailableError("down")
         if request.purpose == "choose_speakers":
             text = await self.choose()
         elif request.purpose == "remember":
             text = self.notes
+        elif request.purpose == "plan_work":
+            if self.on_next_plan is not None:
+                interrupt, self.on_next_plan = self.on_next_plan, None
+                await asyncio.to_thread(interrupt)
+                await asyncio.sleep(0.2)
+            text = self.plan
+        elif request.purpose == "work":
+            text = self.work
         elif request.purpose == "summarise":
             text = self.outcome
         else:

@@ -13,6 +13,7 @@ const ready = {
   status: "ok",
   database: "ok",
   model: "live",
+  web_search: "live",
   access_code_required: true,
 };
 

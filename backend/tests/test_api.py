@@ -22,6 +22,7 @@ async def test_health(client: AsyncClient) -> None:
         "status": "ok",
         "database": "ok",
         "model": "mock",
+        "web_search": "not_configured",
         "access_code_required": False,
     }
 

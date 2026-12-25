@@ -22,6 +22,8 @@ class Readiness(BaseModel):
     status: Literal["ok", "degraded"]
     database: Literal["ok", "unavailable"]
     model: Literal["live", "mock", "not_configured"]
+    # Optional, so it does not affect the status.
+    web_search: Literal["live", "not_configured"]
     access_code_required: bool
 
 
@@ -55,5 +57,6 @@ async def ready(
         status="ok" if healthy else "degraded",
         database=database,
         model=model,
+        web_search="live" if settings.tavily_api_key else "not_configured",
         access_code_required=settings.access_code is not None,
     )

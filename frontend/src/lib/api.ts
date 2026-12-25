@@ -6,6 +6,7 @@ export type Readiness = {
   status: "ok" | "degraded";
   database: "ok" | "unavailable";
   model: "live" | "mock" | "not_configured";
+  web_search: "live" | "not_configured";
   access_code_required: boolean;
 };
 

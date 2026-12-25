@@ -6,11 +6,17 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   type Ref,
   type RefObject,
 } from "react";
 import { phaseTitle, type Decision, type Discussion } from "@/lib/discussion";
-import type { MeetingState, Message, Problem } from "@/lib/meeting-state";
+import type {
+  MeetingState,
+  Message,
+  Problem,
+  SayMode,
+} from "@/lib/meeting-state";
 import { findMember, LEAD_ID } from "@/lib/team";
 import { Avatar } from "./avatar";
 import { OutcomeCard } from "./outcome-card";
@@ -19,13 +25,17 @@ const MAX_MESSAGE_LENGTH = 4_000;
 
 export function Chat({
   state,
+  isVisible,
   onSay,
   onDecide,
+  onShowTask,
   composerRef,
 }: {
   state: MeetingState;
-  onSay: (text: string, discuss: boolean) => void;
+  isVisible: boolean;
+  onSay: (text: string, mode: SayMode) => void;
   onDecide: (id: number, decision: Decision, note: string) => void;
+  onShowTask: (id: number) => void;
   composerRef: RefObject<ComposerHandle | null>;
 }) {
   const { meeting, messages, discussions, pending, thinking, problem } = state;
@@ -36,7 +46,7 @@ export function Chat({
   useEffect(() => {
     const list = listRef.current;
     if (list && isAtEndRef.current) list.scrollTop = list.scrollHeight;
-  }, [messages, discussions, pending, thinking, problem]);
+  }, [messages, discussions, pending, thinking, problem, isVisible]);
 
   function rememberPosition() {
     const list = listRef.current;
@@ -45,9 +55,9 @@ export function Chat({
       list.scrollHeight - list.scrollTop - list.clientHeight < 80;
   }
 
-  function say(text: string, discuss: boolean) {
+  function say(text: string, mode: SayMode) {
     isAtEndRef.current = true;
-    onSay(text, discuss);
+    onSay(text, mode);
   }
 
   const isEmpty = messages.length === 0 && pending.length === 0;
@@ -56,7 +66,7 @@ export function Chat({
   return (
     <section
       aria-label="Conversation"
-      className="flex min-h-0 flex-1 flex-col border-line lg:max-w-md lg:border-l"
+      className={isVisible ? "flex min-h-0 flex-1 flex-col" : "hidden"}
     >
       <div
         ref={listRef}
@@ -88,7 +98,17 @@ export function Chat({
                 sender={message.sender}
                 text={message.content}
                 note={formatTime(message.created_at)}
-              />
+              >
+                {message.task_id !== null && (
+                  <button
+                    type="button"
+                    onClick={() => onShowTask(message.task_id!)}
+                    className="mt-1.5 cursor-pointer text-sm underline underline-offset-4 hover:text-signal"
+                  >
+                    Read result
+                  </button>
+                )}
+              </Entry>
               {discussion?.outcome && (
                 <OutcomeCard
                   discussion={discussion}
@@ -153,10 +173,12 @@ function Entry({
   sender,
   text,
   note,
+  children,
 }: {
   sender: string;
   text: string;
   note: string;
+  children?: ReactNode;
 }) {
   const member = findMember(sender);
   const name = member?.name ?? (sender === LEAD_ID ? "You" : sender);
@@ -171,6 +193,7 @@ function Entry({
         <p className="mt-0.5 leading-relaxed wrap-anywhere whitespace-pre-wrap">
           {text}
         </p>
+        {children}
       </div>
     </article>
   );
@@ -187,7 +210,7 @@ function Composer({
   isDisabled,
 }: {
   ref: Ref<ComposerHandle>;
-  onSay: (text: string, discuss: boolean) => void;
+  onSay: (text: string, mode: SayMode) => void;
   isDisabled: boolean;
 }) {
   const [draft, setDraft] = useState("");
@@ -203,9 +226,9 @@ function Composer({
     },
   }));
 
-  function send(discuss = false) {
+  function send(mode: SayMode = "talk") {
     if (!text || isDisabled) return;
-    onSay(text, discuss);
+    onSay(text, mode);
     setDraft("");
   }
 
@@ -229,7 +252,7 @@ function Composer({
   return (
     <form
       onSubmit={submit}
-      className="flex items-end gap-2 border-t border-line p-3"
+      className="flex flex-col gap-2 border-t border-line p-3"
     >
       <textarea
         ref={inputRef}
@@ -240,24 +263,35 @@ function Composer({
         rows={1}
         aria-label="Message to the team"
         placeholder="Say something"
-        className="field field-sizing-content max-h-40 min-w-0 flex-1 resize-none"
+        className="field field-sizing-content max-h-40 resize-none"
       />
-      <button
-        type="button"
-        onClick={() => send(true)}
-        disabled={!text || isDisabled}
-        title="Let the team discuss this topic step by step"
-        className="button-quiet"
-      >
-        Discuss
-      </button>
-      <button
-        type="submit"
-        disabled={!text || isDisabled}
-        className="button-primary"
-      >
-        Send
-      </button>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => send("discuss")}
+          disabled={!text || isDisabled}
+          title="Let the team discuss this topic step by step"
+          className="button-quiet button-small"
+        >
+          Discuss
+        </button>
+        <button
+          type="button"
+          onClick={() => send("task")}
+          disabled={!text || isDisabled}
+          title="Let the team work on this in the background"
+          className="button-quiet button-small"
+        >
+          Give task
+        </button>
+        <button
+          type="submit"
+          disabled={!text || isDisabled}
+          className="button-primary button-small ml-auto"
+        >
+          Send
+        </button>
+      </div>
     </form>
   );
 }

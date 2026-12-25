@@ -4,8 +4,8 @@ A voice meeting room where you are the team lead and six AI agents work for you.
 Give them a topic and they discuss how to do it, its drawbacks, its effects and its
 future use. Give them a task and they split it up, research it and report back.
 
-**Status:** in development. Stages 1 to 5 of 8 are complete: you can open a meeting
-room, talk to all six agents by voice or text and let them discuss a topic. See the [project plan](docs/PLAN.md) for what
+**Status:** in development. Stages 1 to 6 of 8 are complete: you can open a meeting
+room, talk to all six agents by voice or text, let them discuss a topic and give them work. See the [project plan](docs/PLAN.md) for what
 comes next.
 
 ## The team
@@ -25,6 +25,7 @@ comes next.
 - **Backend:** Python, FastAPI, SQLAlchemy, Alembic
 - **Database:** PostgreSQL
 - **Models:** Gemini free tier with Groq as backup
+- **Web search:** Tavily free tier
 
 ## Run it with Docker
 
@@ -102,6 +103,23 @@ the agent stops, and the others drop what they were about to say.
 - **Headphones** work best. With speakers, the app filters out the agents' own voices, but
   not perfectly.
 - The microphone only works on `localhost` or over HTTPS.
+
+## Giving work
+
+Say or write "Research ...", "Find out ..." or "Leo, prepare an estimate", or press
+**Give task**. Maya splits the work into at most four tasks and says who does what. The
+agents work in the background while the meeting goes on, report when they are finished,
+and use the results in the conversation. The **Tasks** tab shows the progress, the written
+results and their sources.
+
+- Web search needs a free [Tavily](https://app.tavily.com) key in `TAVILY_API_KEY`. The
+  search words are sent to Tavily. Without a key the agents still work, but the result
+  says that there are no web sources.
+- Sources are checked by number: a reference to a page that was not found is removed.
+  Agents can still misread a page, so check important facts at the source.
+- Agents cannot write code, send messages or open private files.
+- Work takes one model call for the plan and one per task, plus up to two searches per
+  task. If a limit is reached, press **Try again** later.
 
 ## How a discussion works
 
