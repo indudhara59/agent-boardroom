@@ -50,8 +50,8 @@ export function OutcomeCard({
         {discussion.decision ? (
           <p className="font-medium">
             {discussion.decision === "approved"
-              ? "You decided to go ahead."
-              : "You decided not to do it."}
+              ? "Decision: go ahead."
+              : "Decision: don't do it."}
           </p>
         ) : canDecide ? (
           <div className="flex flex-col gap-3">

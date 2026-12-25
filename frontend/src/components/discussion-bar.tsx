@@ -8,8 +8,9 @@ export function DiscussionBar({
 }: {
   discussion: Discussion;
   isLive: boolean;
-  onStop: () => void;
-  onContinue: () => void;
+  /** Without it, the discussion can only be watched. */
+  onStop?: () => void;
+  onContinue?: () => void;
 }) {
   const current = currentPhase(discussion);
   const isPaused = discussion.status === "paused";
@@ -26,7 +27,7 @@ export function DiscussionBar({
           </span>
           {discussion.topic}
         </p>
-        {isPaused && (
+        {isPaused && onContinue && (
           <button
             type="button"
             onClick={onContinue}
@@ -36,14 +37,16 @@ export function DiscussionBar({
             Continue
           </button>
         )}
-        <button
-          type="button"
-          onClick={onStop}
-          disabled={!isLive}
-          className="button-quiet button-small"
-        >
-          Stop
-        </button>
+        {onStop && (
+          <button
+            type="button"
+            onClick={onStop}
+            disabled={!isLive}
+            className="button-quiet button-small"
+          >
+            Stop
+          </button>
+        )}
       </div>
       <ol className="grid grid-cols-5 gap-1.5">
         {PHASES.map(({ id, title }, index) => (

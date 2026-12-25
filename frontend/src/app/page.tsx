@@ -1,5 +1,6 @@
 import { Avatar } from "@/components/avatar";
 import { Lobby } from "@/components/lobby";
+import { recording } from "@/demo";
 import { TEAM } from "@/lib/team";
 
 export default function Home() {
@@ -15,7 +16,7 @@ export default function Home() {
         </p>
       </header>
 
-      <Lobby>
+      <Lobby hasDemo={recording !== null}>
         <section aria-labelledby="team-heading">
           <h2 id="team-heading" className="text-xl font-semibold">
             Your team

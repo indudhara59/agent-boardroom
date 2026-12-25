@@ -8,24 +8,27 @@ import { Chat, type ComposerHandle } from "./chat";
 import { DocumentList } from "./document-list";
 import { TaskBoard } from "./task-board";
 
+const ignore = () => undefined;
+
 export function SidePanel({
   state,
   composerRef,
-  onSay,
-  onDecide,
-  onCancelTask,
-  onRetryTasks,
+  onSay = ignore,
+  onDecide = ignore,
+  onCancelTask = ignore,
+  onRetryTasks = ignore,
   onWriteDocument,
-  onRetryDocument,
+  onRetryDocument = ignore,
 }: {
   state: MeetingState;
-  composerRef: RefObject<ComposerHandle | null>;
-  onSay: (text: string, mode: SayMode) => void;
-  onDecide: (id: number, decision: Decision, note: string) => void;
-  onCancelTask: (id: number) => void;
-  onRetryTasks: () => void;
-  onWriteDocument: (kind: DocumentKind) => void;
-  onRetryDocument: (id: number) => void;
+  /** What the lead of a live meeting can do. A recording has none of it. */
+  composerRef?: RefObject<ComposerHandle | null>;
+  onSay?: (text: string, mode: SayMode) => void;
+  onDecide?: (id: number, decision: Decision, note: string) => void;
+  onCancelTask?: (id: number) => void;
+  onRetryTasks?: () => void;
+  onWriteDocument?: (kind: DocumentKind) => void;
+  onRetryDocument?: (id: number) => void;
 }) {
   const [tab, setTab] = useState<"chat" | "tasks" | "documents">("chat");
   const [openTaskId, setOpenTaskId] = useState<number | null>(null);

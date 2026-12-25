@@ -6,13 +6,13 @@ import { loadAccessCode, saveAccessCode } from "@/lib/access-code";
 import { endMeeting, type Meeting } from "@/lib/api";
 import { unfinishedDiscussion } from "@/lib/discussion";
 import type { Connection, SayMode } from "@/lib/meeting-state";
-import { TEAM } from "@/lib/team";
+import { LEAD_ID } from "@/lib/team";
 import { useMeeting } from "@/lib/use-meeting";
 import { useVoice } from "@/lib/use-voice";
-import { Avatar } from "./avatar";
 import type { ComposerHandle } from "./chat";
 import { DiscussionBar } from "./discussion-bar";
 import { SidePanel } from "./side-panel";
+import { TeamTiles } from "./team-tiles";
 import { VoiceBar } from "./voice-bar";
 
 export function MeetingRoom({ meetingId }: { meetingId: string }) {
@@ -71,34 +71,18 @@ export function MeetingRoom({ meetingId }: { meetingId: string }) {
       )}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="flex shrink-0 flex-col lg:min-h-0 lg:flex-1">
-          <ul className="grid grid-cols-7 gap-1.5 p-3 lg:min-h-0 lg:flex-1 lg:auto-rows-fr lg:grid-cols-3 lg:gap-3 lg:p-4">
-            {TEAM.map((member) => (
-              <Tile
-                key={member.id}
-                name={member.name}
-                role={member.role}
-                color={member.color}
-                isThinking={thinking.includes(member.id)}
-                isWorking={state.tasks.some(
-                  ({ agent_id, status }) =>
-                    agent_id === member.id && status === "working",
-                )}
-                isSpeaking={voice.speakingAgentId === member.id}
-                onSelect={
-                  meeting?.status === "active"
-                    ? () => composerRef.current?.address(member.name)
-                    : undefined
-                }
-              />
-            ))}
-            <Tile
-              name="You"
-              role="Team lead"
-              color="#f3efe4"
-              isWide
-              isSpeaking={voice.leadWords !== ""}
-            />
-          </ul>
+          <TeamTiles
+            thinking={thinking}
+            speakingId={
+              voice.leadWords !== "" ? LEAD_ID : voice.speakingAgentId
+            }
+            tasks={state.tasks}
+            onSelect={
+              meeting?.status === "active"
+                ? (name) => composerRef.current?.address(name)
+                : undefined
+            }
+          />
           {meeting?.status === "active" && (
             <VoiceBar voice={voice} session={session} />
           )}
@@ -198,64 +182,6 @@ function Duration({ since }: { since: string }) {
     <span aria-hidden className="tabular-nums">
       {parts.map((part) => String(part).padStart(2, "0")).join(":")}
     </span>
-  );
-}
-
-function Tile({
-  name,
-  role,
-  color,
-  isThinking = false,
-  isWorking = false,
-  isSpeaking = false,
-  isWide = false,
-  onSelect,
-}: {
-  name: string;
-  role: string;
-  color: string;
-  isThinking?: boolean;
-  isWorking?: boolean;
-  isSpeaking?: boolean;
-  isWide?: boolean;
-  onSelect?: () => void;
-}) {
-  return (
-    <li
-      className={`relative flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg bg-panel px-1 py-2 text-center lg:gap-3 lg:p-4 ${
-        isWide ? "lg:col-span-3" : ""
-      } ${isSpeaking ? "outline-2 outline-good" : isThinking ? "outline-2 outline-signal" : ""}`}
-    >
-      <Avatar
-        name={name}
-        color={color}
-        className={`size-8 text-sm lg:size-16 lg:text-2xl ${
-          isThinking ? "motion-safe:animate-pulse" : ""
-        }`}
-      />
-      <div className="w-full min-w-0">
-        <p className="truncate text-xs font-medium lg:text-base">{name}</p>
-        <p className="hidden truncate text-sm text-muted lg:block">
-          {isSpeaking
-            ? "Speaking…"
-            : isThinking
-              ? "Thinking…"
-              : isWorking
-                ? "Working on a task…"
-                : role}
-        </p>
-      </div>
-      {onSelect && (
-        // Covers the whole tile, so it can be tapped anywhere.
-        <button
-          type="button"
-          onClick={onSelect}
-          aria-label={`Talk to ${name}`}
-          title={`Talk to ${name}`}
-          className="absolute inset-0 cursor-pointer rounded-lg border border-transparent hover:border-muted"
-        />
-      )}
-    </li>
   );
 }
 

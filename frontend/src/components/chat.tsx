@@ -39,6 +39,7 @@ export function Chat({
   composerRef: RefObject<ComposerHandle | null>;
 }) {
   const { meeting, messages, discussions, pending, thinking, problem } = state;
+  const leadName = state.connection === "replay" ? "Lead" : "You";
   const listRef = useRef<HTMLDivElement>(null);
   const isAtEndRef = useRef(true);
 
@@ -96,6 +97,7 @@ export function Chat({
               )}
               <Entry
                 sender={message.sender}
+                leadName={leadName}
                 text={message.content}
                 note={formatTime(message.created_at)}
               >
@@ -128,6 +130,7 @@ export function Chat({
           <Entry
             key={item.clientId}
             sender={LEAD_ID}
+            leadName={leadName}
             text={item.text}
             note={meeting?.status === "ended" ? "Not sent" : "Sending…"}
           />
@@ -171,17 +174,19 @@ function startsPhase(
 
 function Entry({
   sender,
+  leadName,
   text,
   note,
   children,
 }: {
   sender: string;
+  leadName: string;
   text: string;
   note: string;
   children?: ReactNode;
 }) {
   const member = findMember(sender);
-  const name = member?.name ?? (sender === LEAD_ID ? "You" : sender);
+  const name = member?.name ?? (sender === LEAD_ID ? leadName : sender);
   return (
     <article className="flex gap-3">
       <Avatar name={name} color={member?.color ?? "#f3efe4"} />
