@@ -20,6 +20,7 @@ function message(id: number, clientId: string | null = null): Message {
     sender: clientId ? "lead" : "project_manager",
     content: `message ${id}`,
     phase: null,
+    task_id: null,
     client_id: clientId,
     created_at: "2026-12-24T19:00:00Z",
   };
@@ -30,7 +31,14 @@ function run(...actions: MeetingAction[]) {
 }
 
 function welcome(...messages: Message[]): MeetingAction {
-  return { type: "welcome", meeting, messages, discussions: [], thinking: [] };
+  return {
+    type: "welcome",
+    meeting,
+    messages,
+    discussions: [],
+    tasks: [],
+    thinking: [],
+  };
 }
 
 test("messages from a reconnect are merged without duplicates and in order", () => {
@@ -45,7 +53,7 @@ test("messages from a reconnect are merged without duplicates and in order", () 
 test("a pending message disappears once the server confirms it", () => {
   const say = (clientId: string): MeetingAction => ({
     type: "say",
-    pending: { clientId, text: "Hello", discuss: false },
+    pending: { clientId, text: "Hello", mode: "talk" },
   });
   const state = run(welcome(), say("a"), say("b"), {
     type: "message",
@@ -76,7 +84,7 @@ test("a problem is shown until the next message is sent", () => {
   expect(state.problem?.retryAfterSeconds).toBe(12);
   const next = meetingReducer(state, {
     type: "say",
-    pending: { clientId: "a", text: "Again", discuss: false },
+    pending: { clientId: "a", text: "Again", mode: "talk" },
   });
   expect(next.problem).toBeNull();
 });
@@ -102,6 +110,29 @@ test("a changed discussion replaces the old state and ends with the meeting", ()
   expect(state.discussions).toEqual([{ ...discussion, next_turn: 1 }]);
   const ended = meetingReducer(state, { type: "ended" });
   expect(ended.discussions[0].status).toBe("stopped");
+});
+
+test("task changes are merged, and open tasks end with the meeting", () => {
+  const task = {
+    id: 1,
+    agent_id: "researcher",
+    title: "Look it up",
+    instructions: "",
+    status: "waiting" as const,
+    result: null,
+    sources: [],
+  };
+  const state = run(
+    welcome(),
+    { type: "task", task: { ...task, id: 2 } },
+    { type: "task", task },
+    { type: "task", task: { ...task, status: "done" } },
+    { type: "ended" },
+  );
+  expect(state.tasks.map(({ id, status }) => [id, status])).toEqual([
+    [1, "done"],
+    [2, "cancelled"],
+  ]);
 });
 
 test("an ended meeting is marked as ended", () => {

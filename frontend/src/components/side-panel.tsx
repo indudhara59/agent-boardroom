@@ -1,0 +1,88 @@
+import { useImperativeHandle, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
+import type { Decision } from "@/lib/discussion";
+import type { MeetingState, SayMode } from "@/lib/meeting-state";
+import { openTasks } from "@/lib/tasks";
+import { Chat, type ComposerHandle } from "./chat";
+import { TaskBoard } from "./task-board";
+
+export function SidePanel({
+  state,
+  composerRef,
+  onSay,
+  onDecide,
+  onCancelTask,
+  onRetryTasks,
+}: {
+  state: MeetingState;
+  composerRef: RefObject<ComposerHandle | null>;
+  onSay: (text: string, mode: SayMode) => void;
+  onDecide: (id: number, decision: Decision, note: string) => void;
+  onCancelTask: (id: number) => void;
+  onRetryTasks: () => void;
+}) {
+  const [tab, setTab] = useState<"chat" | "tasks">("chat");
+  const [openTaskId, setOpenTaskId] = useState<number | null>(null);
+  const chatRef = useRef<ComposerHandle>(null);
+  useImperativeHandle(composerRef, () => ({
+    address(name) {
+      // The message field has to be visible before it can get the focus.
+      flushSync(() => setTab("chat"));
+      chatRef.current?.address(name);
+    },
+  }));
+  const openCount = openTasks(state.tasks).length;
+
+  function showTask(id: number) {
+    setOpenTaskId(id);
+    setTab("tasks");
+  }
+
+  const tabs = [
+    { id: "chat", label: "Conversation" },
+    { id: "tasks", label: openCount > 0 ? `Tasks (${openCount})` : "Tasks" },
+  ] as const;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col border-line lg:max-w-md lg:border-l">
+      <div className="flex shrink-0 gap-1 border-b border-line px-3">
+        {tabs.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={tab === id}
+            onClick={() => setTab(id)}
+            className={`-mb-px cursor-pointer border-b-2 px-2 py-2.5 text-sm ${
+              tab === id
+                ? "border-signal"
+                : "border-transparent text-muted hover:text-paper"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {/* The conversation stays mounted, so a draft and the position are kept. */}
+      <Chat
+        state={state}
+        isVisible={tab === "chat"}
+        onSay={onSay}
+        onDecide={onDecide}
+        onShowTask={showTask}
+        composerRef={chatRef}
+      />
+      {tab === "tasks" && (
+        <TaskBoard
+          tasks={state.tasks}
+          openTaskId={openTaskId}
+          canChange={
+            state.connection === "live" && state.meeting?.status === "active"
+          }
+          onOpen={setOpenTaskId}
+          onCancel={onCancelTask}
+          onRetry={onRetryTasks}
+        />
+      )}
+    </div>
+  );
+}

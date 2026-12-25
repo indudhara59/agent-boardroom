@@ -5,26 +5,34 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { loadAccessCode, saveAccessCode } from "@/lib/access-code";
 import { endMeeting, type Meeting } from "@/lib/api";
 import { unfinishedDiscussion } from "@/lib/discussion";
-import type { Connection } from "@/lib/meeting-state";
+import type { Connection, SayMode } from "@/lib/meeting-state";
 import { TEAM } from "@/lib/team";
 import { useMeeting } from "@/lib/use-meeting";
 import { useVoice } from "@/lib/use-voice";
 import { Avatar } from "./avatar";
-import { Chat, type ComposerHandle } from "./chat";
+import type { ComposerHandle } from "./chat";
 import { DiscussionBar } from "./discussion-bar";
+import { SidePanel } from "./side-panel";
 import { VoiceBar } from "./voice-bar";
 
 export function MeetingRoom({ meetingId }: { meetingId: string }) {
   const connectionToMeeting = useMeeting(meetingId);
-  const { state, continueDiscussion, decide, reconnect } = connectionToMeeting;
+  const {
+    state,
+    continueDiscussion,
+    decide,
+    cancelTask,
+    retryTasks,
+    reconnect,
+  } = connectionToMeeting;
   const { voice, session } = useVoice(connectionToMeeting);
   const { connection, meeting, thinking } = state;
   const discussion = unfinishedDiscussion(state.discussions);
   const composerRef = useRef<ComposerHandle>(null);
 
   // Whatever the lead does by hand also ends what is being read aloud.
-  function say(text: string, discuss: boolean) {
-    connectionToMeeting.say(text, discuss);
+  function say(text: string, mode: SayMode) {
+    connectionToMeeting.say(text, mode);
     session.moveOn();
   }
   function stopDiscussion(id: number) {
@@ -69,6 +77,10 @@ export function MeetingRoom({ meetingId }: { meetingId: string }) {
                 role={member.role}
                 color={member.color}
                 isThinking={thinking.includes(member.id)}
+                isWorking={state.tasks.some(
+                  ({ agent_id, status }) =>
+                    agent_id === member.id && status === "working",
+                )}
                 isSpeaking={voice.speakingAgentId === member.id}
                 onSelect={
                   meeting?.status === "active"
@@ -89,11 +101,13 @@ export function MeetingRoom({ meetingId }: { meetingId: string }) {
             <VoiceBar voice={voice} session={session} />
           )}
         </div>
-        <Chat
+        <SidePanel
           state={state}
+          composerRef={composerRef}
           onSay={say}
           onDecide={decide}
-          composerRef={composerRef}
+          onCancelTask={cancelTask}
+          onRetryTasks={retryTasks}
         />
       </div>
     </main>
@@ -188,6 +202,7 @@ function Tile({
   role,
   color,
   isThinking = false,
+  isWorking = false,
   isSpeaking = false,
   isWide = false,
   onSelect,
@@ -196,6 +211,7 @@ function Tile({
   role: string;
   color: string;
   isThinking?: boolean;
+  isWorking?: boolean;
   isSpeaking?: boolean;
   isWide?: boolean;
   onSelect?: () => void;
@@ -216,7 +232,13 @@ function Tile({
       <div className="w-full min-w-0">
         <p className="truncate text-xs font-medium lg:text-base">{name}</p>
         <p className="hidden truncate text-sm text-muted lg:block">
-          {isSpeaking ? "Speaking…" : isThinking ? "Thinking…" : role}
+          {isSpeaking
+            ? "Speaking…"
+            : isThinking
+              ? "Thinking…"
+              : isWorking
+                ? "Working on a task…"
+                : role}
         </p>
       </div>
       {onSelect && (

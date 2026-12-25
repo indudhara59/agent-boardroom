@@ -20,7 +20,7 @@ export function ServiceStatus({
       </h2>
       <div aria-live="polite" className="mt-5">
         {readiness ? (
-          <dl className="grid gap-4 sm:grid-cols-3">
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Item label="Server" value="Online" tone="good" />
             <Item
               label="Database"
@@ -31,6 +31,13 @@ export function ServiceStatus({
               label="AI model"
               value={MODEL_LABELS[readiness.model]}
               tone={readiness.model === "live" ? "good" : "signal"}
+            />
+            <Item
+              label="Web search"
+              value={
+                readiness.web_search === "live" ? "Connected" : "No API key set"
+              }
+              tone={readiness.web_search === "live" ? "good" : "signal"}
             />
           </dl>
         ) : (
