@@ -1,9 +1,11 @@
 import { useImperativeHandle, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { Decision } from "@/lib/discussion";
+import type { DocumentKind } from "@/lib/documents";
 import type { MeetingState, SayMode } from "@/lib/meeting-state";
 import { openTasks } from "@/lib/tasks";
 import { Chat, type ComposerHandle } from "./chat";
+import { DocumentList } from "./document-list";
 import { TaskBoard } from "./task-board";
 
 export function SidePanel({
@@ -13,6 +15,8 @@ export function SidePanel({
   onDecide,
   onCancelTask,
   onRetryTasks,
+  onWriteDocument,
+  onRetryDocument,
 }: {
   state: MeetingState;
   composerRef: RefObject<ComposerHandle | null>;
@@ -20,8 +24,10 @@ export function SidePanel({
   onDecide: (id: number, decision: Decision, note: string) => void;
   onCancelTask: (id: number) => void;
   onRetryTasks: () => void;
+  onWriteDocument: (kind: DocumentKind) => void;
+  onRetryDocument: (id: number) => void;
 }) {
-  const [tab, setTab] = useState<"chat" | "tasks">("chat");
+  const [tab, setTab] = useState<"chat" | "tasks" | "documents">("chat");
   const [openTaskId, setOpenTaskId] = useState<number | null>(null);
   const chatRef = useRef<ComposerHandle>(null);
   useImperativeHandle(composerRef, () => ({
@@ -41,6 +47,7 @@ export function SidePanel({
   const tabs = [
     { id: "chat", label: "Conversation" },
     { id: "tasks", label: openCount > 0 ? `Tasks (${openCount})` : "Tasks" },
+    { id: "documents", label: "Documents" },
   ] as const;
 
   return (
@@ -81,6 +88,14 @@ export function SidePanel({
           onOpen={setOpenTaskId}
           onCancel={onCancelTask}
           onRetry={onRetryTasks}
+        />
+      )}
+      {tab === "documents" && (
+        <DocumentList
+          documents={state.documents}
+          isLive={state.connection === "live"}
+          onWrite={onWriteDocument}
+          onRetry={onRetryDocument}
         />
       )}
     </div>

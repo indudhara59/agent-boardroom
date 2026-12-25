@@ -23,6 +23,8 @@ export function MeetingRoom({ meetingId }: { meetingId: string }) {
     decide,
     cancelTask,
     retryTasks,
+    writeDocument,
+    retryDocument,
     reconnect,
   } = connectionToMeeting;
   const { voice, session } = useVoice(connectionToMeeting);
@@ -108,6 +110,8 @@ export function MeetingRoom({ meetingId }: { meetingId: string }) {
           onDecide={decide}
           onCancelTask={cancelTask}
           onRetryTasks={retryTasks}
+          onWriteDocument={writeDocument}
+          onRetryDocument={retryDocument}
         />
       </div>
     </main>

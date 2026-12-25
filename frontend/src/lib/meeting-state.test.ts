@@ -37,6 +37,7 @@ function welcome(...messages: Message[]): MeetingAction {
     messages,
     discussions: [],
     tasks: [],
+    documents: [],
     thinking: [],
   };
 }

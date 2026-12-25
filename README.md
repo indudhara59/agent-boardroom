@@ -4,8 +4,9 @@ A voice meeting room where you are the team lead and six AI agents work for you.
 Give them a topic and they discuss how to do it, its drawbacks, its effects and its
 future use. Give them a task and they split it up, research it and report back.
 
-**Status:** in development. Stages 1 to 6 of 8 are complete: you can open a meeting
-room, talk to all six agents by voice or text, let them discuss a topic and give them work. See the [project plan](docs/PLAN.md) for what
+**Status:** in development. Stages 1 to 7 of 8 are complete: you can open a meeting
+room, talk to all six agents by voice or text, let them discuss a topic,
+give them work and download documents about it. See the [project plan](docs/PLAN.md) for what
 comes next.
 
 ## The team
@@ -120,6 +121,19 @@ results and their sources.
 - Agents cannot write code, send messages or open private files.
 - Work takes one model call for the plan and one per task, plus up to two searches per
   task. If a limit is reached, press **Try again** later.
+
+## Documents
+
+Say or write "write a proposal", or open the **Documents** tab and choose meeting minutes,
+a report or a proposal. Maya writes it from the conversation, the discussions, your
+decisions and the results of the tasks, including their sources. You can read it in the
+meeting room and download it as Word, PDF or Markdown, also after the meeting has ended.
+
+- Date, time and participants come from the records and not from the model.
+- Every file says that AI agents wrote it.
+- PDF files support Latin, Greek and Cyrillic letters. For other scripts, use Word.
+- The PDF font is [Carlito](https://github.com/googlefonts/carlito), under the
+  [SIL Open Font License](backend/app/documents/fonts/LICENSE.txt).
 
 ## How a discussion works
 

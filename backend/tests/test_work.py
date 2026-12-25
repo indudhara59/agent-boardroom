@@ -79,23 +79,23 @@ class Watcher:
 
     def __init__(self, socket: WebSocketTestSession) -> None:
         self._socket = socket
-        self._events: list[dict[str, Any]] = []
+        self.events: list[dict[str, Any]] = []
 
     @property
     def messages(self) -> list[dict[str, Any]]:
-        return [event["message"] for event in self._events if event["type"] == "message"]
+        return [event["message"] for event in self.events if event["type"] == "message"]
 
     @property
     def reports(self) -> list[dict[str, Any]]:
         return [message for message in self.messages if message["task_id"]]
 
     def tasks(self, status: str) -> list[dict[str, Any]]:
-        tasks = [event["task"] for event in self._events if event["type"] == "task"]
+        tasks = [event["task"] for event in self.events if event["type"] == "task"]
         return [task for task in tasks if task["status"] == status]
 
     def until(self, condition: Callable[[], object]) -> None:
         while not condition():
-            self._events.append(self._socket.receive_json())
+            self.events.append(self._socket.receive_json())
 
     def until_task(self, status: str) -> dict[str, Any]:
         self.until(lambda: self.tasks(status))

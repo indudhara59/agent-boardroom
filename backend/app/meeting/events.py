@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter
 
 from app.meeting.discussion import TURNS, Outcome
+from app.models import DocumentKind
 
 MAX_MESSAGE_LENGTH = 4000
 
@@ -23,6 +24,8 @@ class Join(BaseModel):
 
     type: Literal["join"]
     access_code: str | None = None
+    # Name such as "Europe/Berlin", for the dates in documents.
+    time_zone: str | None = None
 
 
 class Say(BaseModel):
@@ -54,6 +57,18 @@ class CancelTask(BaseModel):
     task_id: int
 
 
+class WriteDocument(BaseModel):
+    """Also possible after the meeting has ended."""
+
+    type: Literal["write_document"]
+    kind: DocumentKind
+
+
+class RetryDocument(BaseModel):
+    type: Literal["retry_document"]
+    document_id: int
+
+
 class Listening(BaseModel):
     """Sent by browsers that read answers aloud, so nobody speaks over someone else."""
 
@@ -63,7 +78,14 @@ class Listening(BaseModel):
 
 
 ClientEvent = Annotated[
-    Say | ControlDiscussion | Decide | RetryTasks | CancelTask | Listening,
+    Say
+    | ControlDiscussion
+    | Decide
+    | RetryTasks
+    | CancelTask
+    | WriteDocument
+    | RetryDocument
+    | Listening,
     Field(discriminator="type"),
 ]
 client_event_adapter: TypeAdapter[ClientEvent] = TypeAdapter(ClientEvent)
@@ -126,12 +148,25 @@ class TaskInfo(BaseModel):
     sources: list[Source]
 
 
+class DocumentInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: DocumentKind
+    status: Literal["writing", "done", "failed"]
+    title: str | None
+    details: list[str]
+    content: str | None
+    sources: list[Source]
+
+
 class Welcome(BaseModel):
     type: Literal["welcome"] = "welcome"
     meeting: MeetingInfo
     messages: list[MessageInfo]
     discussions: list[DiscussionInfo]
     tasks: list[TaskInfo]
+    documents: list[DocumentInfo]
     thinking: list[str]
 
 
@@ -157,6 +192,11 @@ class TaskChanged(BaseModel):
     task: TaskInfo
 
 
+class DocumentChanged(BaseModel):
+    type: Literal["document"] = "document"
+    document: DocumentInfo
+
+
 class MeetingEnded(BaseModel):
     type: Literal["ended"] = "ended"
 
@@ -173,6 +213,7 @@ ServerEvent = (
     | ThinkingChanged
     | DiscussionChanged
     | TaskChanged
+    | DocumentChanged
     | MeetingEnded
     | Problem
 )

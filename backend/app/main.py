@@ -8,7 +8,7 @@ import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health, live, meetings, memories, usage
+from app.api import documents, health, live, meetings, memories, usage
 from app.config import Settings, get_settings
 from app.db import create_engine, create_session_factory
 from app.llm.factory import build_models
@@ -19,6 +19,7 @@ from app.meeting.memory import MemoryKeeper
 from app.meeting.responder import Responder
 from app.meeting.store import MeetingStore
 from app.meeting.worker import TaskWorker
+from app.meeting.writer import DocumentWriter
 from app.search import TavilySearch
 from app.usage import UsageRecorder
 
@@ -41,7 +42,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 store = MeetingStore(session_factory)
                 key = settings.tavily_api_key
                 web_search = TavilySearch(key.get_secret_value(), http_client) if key else None
-                hub = MeetingHub(store, Responder(llm_router), TaskWorker(llm_router, web_search))
+                hub = MeetingHub(
+                    store,
+                    Responder(llm_router),
+                    TaskWorker(llm_router, web_search),
+                    DocumentWriter(llm_router, store),
+                )
                 memory_keeper = MemoryKeeper(store, llm_router)
                 app.state.llm_router = llm_router
                 app.state.hub = hub
@@ -66,6 +72,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(meetings.router)
     app.include_router(live.router)
+    app.include_router(documents.router)
     app.include_router(memories.router)
     app.include_router(usage.router)
     return app

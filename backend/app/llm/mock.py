@@ -12,6 +12,14 @@ ANSWERS = {
             {"agent": "developer", "title": "[mock] Estimate", "instructions": "Estimate"}
         ]
     }""",
+    "write_document": """SUMMARY: [mock answer] The document is ready, but only as a placeholder.
+
+# [mock] Example document
+
+Add an API key to get a real document.
+
+## Example
+- **Point:** this is how lists look""",
     "work": """SUMMARY: [mock answer] I am done, but only with a placeholder.
 
 ## Result

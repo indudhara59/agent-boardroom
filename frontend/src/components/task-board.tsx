@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
-import { siteName, type Task } from "@/lib/tasks";
+import type { Task } from "@/lib/tasks";
 import { findMember } from "@/lib/team";
 import { Avatar } from "./avatar";
 import { RichText } from "./rich-text";
+import { SourceList } from "./source-list";
 
 const STATUS: Record<Task["status"], { label: string; color: string }> = {
   waiting: { label: "Waiting", color: "text-muted" },
@@ -142,24 +143,7 @@ function TaskDetails({ task }: { task: Task }) {
     <div className="mt-4 flex flex-col gap-4">
       <RichText text={task.result} sources={task.sources} />
       {task.sources.length > 0 ? (
-        <div>
-          <h4 className="text-sm text-muted">Sources</h4>
-          <ol className="mt-1 flex list-decimal flex-col gap-1.5 pl-5 text-sm">
-            {task.sources.map(({ title, url }) => (
-              <li key={url} className="wrap-anywhere">
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline underline-offset-4 hover:text-signal"
-                >
-                  {title}
-                </a>{" "}
-                <span className="text-muted">{siteName(url)}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
+        <SourceList sources={task.sources} />
       ) : (
         <p className="text-sm text-signal">
           No web sources. Check important facts before you use them.

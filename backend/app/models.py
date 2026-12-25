@@ -146,6 +146,42 @@ class Task(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class DocumentKind(StrEnum):
+    MINUTES = "minutes"
+    REPORT = "report"
+    PROPOSAL = "proposal"
+
+
+class DocumentStatus(StrEnum):
+    WRITING = "writing"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class WrittenDocument(Base):
+    """A document about a meeting. Word and PDF files are created when they are downloaded."""
+
+    __tablename__ = "documents"
+    __table_args__ = (
+        CheckConstraint("kind in ('minutes', 'report', 'proposal')", name="kind_valid"),
+        CheckConstraint("status in ('writing', 'done', 'failed')", name="status_valid"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    meeting_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20))
+    # What the lead asked for, if it was more than the kind.
+    request: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default=DocumentStatus.WRITING)
+    title: Mapped[str | None] = mapped_column(Text)
+    details: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    content: Mapped[str | None] = mapped_column(Text)
+    sources: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Memory(Base):
     """A note from an earlier meeting."""
 

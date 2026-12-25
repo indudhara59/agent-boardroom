@@ -16,6 +16,7 @@ from app.main import create_app
 from app.meeting.hub import MeetingHub
 from app.meeting.memory import MemoryKeeper
 from app.meeting.responder import Responder
+from app.meeting.writer import DocumentWriter
 from tests.test_live import create_meeting, join, live, say
 
 
@@ -31,6 +32,7 @@ class TeamModel:
         self.outcome = "{}"
         self.plan = "{}"
         self.work = "SUMMARY: Done."
+        self.document = "SUMMARY: Ready.\n\n# Title\n\nText."
         self.failing: set[str] = set()
         self.on_next_plan: Callable[[], object] | None = None
         self.is_down = False
@@ -51,6 +53,8 @@ class TeamModel:
                 await asyncio.to_thread(interrupt)
                 await asyncio.sleep(0.2)
             text = self.plan
+        elif request.purpose == "write_document":
+            text = self.document
         elif request.purpose == "work":
             text = self.work
         elif request.purpose == "summarise":
@@ -90,6 +94,7 @@ def browser(
         router = LlmRouter([model])
         hub: MeetingHub = app.state.hub
         hub._responder = Responder(router)
+        hub._writer = DocumentWriter(router, hub.store)
         keeper: MemoryKeeper = app.state.memory_keeper
         keeper._llm_router = router
         yield client

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { loadAccessCode } from "./access-code";
 import { liveMeetingUrl } from "./api";
 import type { Decision } from "./discussion";
+import type { DocumentKind } from "./documents";
 import {
   initialMeetingState,
   meetingReducer,
@@ -41,7 +42,11 @@ export function useMeeting(meetingId: string) {
 
       socket.onopen = () => {
         socket.send(
-          JSON.stringify({ type: "join", access_code: loadAccessCode() }),
+          JSON.stringify({
+            type: "join",
+            access_code: loadAccessCode(),
+            time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          }),
         );
       };
       socket.onmessage = (raw) => {
@@ -131,6 +136,14 @@ export function useMeeting(meetingId: string) {
     send(socketRef.current, { type: "retry_tasks" });
   }, []);
 
+  const writeDocument = useCallback((kind: DocumentKind) => {
+    send(socketRef.current, { type: "write_document", kind });
+  }, []);
+
+  const retryDocument = useCallback((id: number) => {
+    send(socketRef.current, { type: "retry_document", document_id: id });
+  }, []);
+
   /** Tries again, for example after an access code was entered. */
   const reconnect = useCallback(() => {
     dispatch({ type: "connection", connection: "connecting" });
@@ -147,6 +160,8 @@ export function useMeeting(meetingId: string) {
     decide,
     cancelTask,
     retryTasks,
+    writeDocument,
+    retryDocument,
     reconnect,
   };
 }

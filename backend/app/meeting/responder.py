@@ -17,6 +17,7 @@ from app.meeting.prompts import (
 )
 from app.meeting.turns import addressed_agents, parse_speakers, unanswered_texts
 from app.meeting.work import WorkRequest, work_request
+from app.meeting.writer import DocumentRequest, document_request
 from app.models import Meeting, Memory, Message, Task
 from app.team import PROJECT_MANAGER, Agent
 
@@ -25,11 +26,12 @@ log = structlog.get_logger()
 
 @dataclass(frozen=True, slots=True)
 class Plan:
-    """A round of answers, a structured discussion of a topic, or work to be done."""
+    """A round of answers, a structured discussion, work to be done or a document."""
 
     speakers: Sequence[Agent] = ()
     topic: str | None = None
     work: WorkRequest | None = None
+    document: DocumentRequest | None = None
 
 
 class Responder:
@@ -55,6 +57,9 @@ class Responder:
             if is_discussion_request(text):
                 return Plan(topic=topic_from(text, meeting.title))
             addressed = addressed_agents(text)
+            document = document_request(text, addressed)
+            if document is not None and index == 0:
+                return Plan(document=document)
             work = work_request(text, addressed)
             # Work is only started by the very last message, so "wait, no" still stops it.
             if work is not None and index == 0:

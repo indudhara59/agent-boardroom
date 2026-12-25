@@ -52,16 +52,18 @@ export function parseRichText(text: string): Block[] {
 }
 
 function parseInline(text: string): Inline[] {
-  return text
-    // Keeps a source number on the same line as the word before it.
-    .replace(/\s+(?=\[\d+\])/g, "")
-    .split(/(\*\*.+?\*\*|\[\d+\])/)
-    .filter((part) => part !== "")
-    .map((part) => {
-      const source = /^\[(\d+)\]$/.exec(part);
-      if (source) return { type: "source", number: Number(source[1]) };
-      const bold = /^\*\*(.+)\*\*$/.exec(part);
-      if (bold) return { type: "bold", text: bold[1] };
-      return { type: "text", text: part };
-    });
+  return (
+    text
+      // Keeps a source number on the same line as the word before it.
+      .replace(/\s+(?=\[\d+\])/g, "")
+      .split(/(\*\*.+?\*\*|\[\d+\])/)
+      .filter((part) => part !== "")
+      .map((part) => {
+        const source = /^\[(\d+)\]$/.exec(part);
+        if (source) return { type: "source", number: Number(source[1]) };
+        const bold = /^\*\*(.+)\*\*$/.exec(part);
+        if (bold) return { type: "bold", text: bold[1] };
+        return { type: "text", text: part };
+      })
+  );
 }
